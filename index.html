@@ -456,6 +456,7 @@
           <button type="button" id="btn-edit-cliente-anio" class="btn-rename-course" title="Cambiar cliente / año / familia / tipo de curso">🏷 cliente / año / tipo</button>
           <button type="button" id="btn-delete-course" class="btn-rename-course" title="Eliminar este curso por completo" style="color:var(--rust);">🗑 eliminar curso</button>
           <button type="button" id="btn-undo-today" class="btn-rename-course" title="Quita los registros nuevos que se agregaron hoy" style="color:var(--rust);">↩ quitar carga de hoy</button>
+          <div id="course-moodle" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:13px;color:var(--ink-soft);"></div>
           <div class="course-head-actions" style="margin-top:10px;">
             <button class="btn btn-primary btn-small" id="btn-open-santander" type="button" title="Se compara contra la tabla madre: solo se destacan los nuevos y los que cambiaron.">Subir Base Santander</button>
             <button class="btn btn-primary btn-small" id="btn-open-plataforma" type="button" title="Se cruza contra toda la tabla madre y se refresca el progreso de todos.">Subir Plataforma</button>
@@ -1464,11 +1465,12 @@ const db = firebase.firestore();
 
   // Salud Financiera ya no sube bases (ni Santander ni plataforma): todos
   // sus números se capturan a mano en la pestaña "Captura manual" y se
-  // guardan en meta.manual, sin tabla madre.
+  // guardan en meta.manual, sin tabla madre. La regla es por el nombre exacto: otros cursos como
+  // "Salud Financiera ANCH" cargan archivos como cualquiera.
   function esCapturaManual(meta){
     if(!meta) return false;
     if(meta.capturaManual === true) return true;
-    return (squash(meta.slug || "") + " " + squash(meta.displayName || "")).indexOf("saludfinanciera") !== -1;
+    return squash(meta.displayName || "") === "saludfinanciera";
   }
   // Campos del reporte de Salud Financiera: Total Santander, Total
   // plataforma y los grupos de avance tal como vienen en el reporte.
@@ -2093,6 +2095,7 @@ const db = firebase.firestore();
     const anio = app.meta.anio || inferAnioLegacy(app.slug, app.meta.displayName) || SIN_ANIO;
     const familia = app.meta.familia || inferFamiliaLegacy(app.slug, app.meta.displayName) || app.meta.displayName;
     ajustarBotonesAlta();
+    pintarNombreCorto();
     panel.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;";
     if(grupoTieneMeta(cliente, anio)) renderMetaBox(panel, cliente, anio, familia);
     renderFamiliaKpis(panel, cliente, anio, familia);
@@ -3563,7 +3566,6 @@ const db = firebase.firestore();
     const ok = await aplicarCarga({master, meta, lastRun: {revisar: [], pruebas: app.lastRun.pruebas || [], alta: []}}, logEntry, removed.map(r => r._key));
     if(!ok) return;
     refrescarTodo();
-    document.querySelector('.tab[data-tab="madre"]').click();
     closeModal("modal-santander");
   }));
 
@@ -3671,7 +3673,6 @@ const db = firebase.firestore();
     const r = await aplicarPlataforma(pend.std, pend.fileName);
     if(!r) return;
     refrescarTodo();
-    document.querySelector('.tab[data-tab="' + (r.solo ? "nuevos" : "madre") + '"]').click();
     closeModal("modal-plataforma");
   }));
 
@@ -3892,6 +3893,69 @@ const db = firebase.firestore();
     }catch(err){
       console.error("No se pudo guardar la contraseña en la tabla madre:", err);
       alert("El archivo se descargó, pero no se pudo guardar la contraseña en la tabla madre: " + (err && err.message ? err.message : err));
+    }
+  }
+
+  // ---------- nombre corto del curso en Moodle, a la vista ----------
+  // Manda el que está guardado en el curso (se guarda al descargar para Moodle
+  // o al editarlo aquí); si no hay, el que más aparece en su último reporte de
+  // plataforma. El grupo es el guardado o el que se eligió al cargar.
+  function datosNombreCorto(){
+    const meta = app.meta || {};
+    let corto = meta.moodleCurso || "";
+    if(!corto){
+      const veces = new Map();
+      (app.master || []).forEach(r => {
+        const v = r.plataformaExtra && r.plataformaExtra["Nombre corto del curso"];
+        if(v) veces.set(v, (veces.get(v) || 0) + 1);
+      });
+      veces.forEach((n, v) => { if(!corto || n > veces.get(corto)) corto = v; });
+    }
+    const grupo = meta.moodleGrupo || (meta.moodleCurso ? "" : ((meta.plataformaMapping && meta.plataformaMapping.generacionValor) || ""));
+    return {corto, grupo};
+  }
+  function pintarNombreCorto(){
+    const box = document.getElementById("course-moodle");
+    box.innerHTML = "";
+    // Vocacción tiene plataforma propia y la captura manual no usa archivos.
+    const ocultar = !app.meta || esVocaccion(app.meta) || esCapturaManual(app.meta);
+    box.classList.toggle("hidden", ocultar);
+    box.style.display = ocultar ? "none" : "flex";
+    if(ocultar) return;
+    const {corto, grupo} = datosNombreCorto();
+    box.appendChild(el("span", {}, [document.createTextNode("Nombre corto en Moodle:")]));
+    box.appendChild(el("strong", {style:"color:var(--ink);user-select:all;"}, [document.createTextNode(corto || "sin registrar")]));
+    if(grupo) box.appendChild(el("span", {}, [document.createTextNode("· grupo " + grupo)]));
+    if(corto){
+      const copiar = el("button", {type:"button", class:"btn-rename-course", title:"Copiar el nombre corto"}, [document.createTextNode("copiar")]);
+      copiar.addEventListener("click", () => {
+        navigator.clipboard.writeText(corto)
+          .then(() => { copiar.textContent = "copiado"; })
+          .catch(() => alert("No se pudo copiar. Selecciónalo y cópialo a mano: " + corto));
+      });
+      box.appendChild(copiar);
+    }
+    const editar = el("button", {type:"button", class:"btn-rename-course", title:"Cambiar el nombre corto y el grupo"}, [document.createTextNode("✎ editar")]);
+    editar.addEventListener("click", editarNombreCorto);
+    box.appendChild(editar);
+  }
+  async function editarNombreCorto(){
+    if(!app.slug || !app.meta) return;
+    const actual = datosNombreCorto();
+    const c = prompt("Nombre corto del curso en Moodle (tal cual aparece allá):", actual.corto);
+    if(c === null) return;
+    const g = prompt("Grupo de Moodle de este curso (déjalo vacío si no usa grupo):", actual.grupo);
+    if(g === null) return;
+    const datos = {moodleCurso: c.trim(), moodleGrupo: g.trim()};
+    const slug = app.slug;
+    try{
+      await courseDoc(slug).set(datos, {merge: true});
+      const idx = app.coursesIndex.find(x => x.slug === slug);
+      if(idx) Object.assign(idx, datos);
+      if(app.slug === slug){ Object.assign(app.meta, datos); pintarNombreCorto(); }
+    }catch(err){
+      console.error("No se pudo guardar el nombre corto:", err);
+      alert("No se pudo guardar el nombre corto: " + (err && err.message ? err.message : err));
     }
   }
 
@@ -4285,7 +4349,6 @@ const db = firebase.firestore();
     const ok = await aplicarCarga({master: r.master, meta, lastRun: app.lastRun}, logEntry, r.removed.map(x => x._key));
     if(!ok) return;
     refrescarTodo();
-    document.querySelector('.tab[data-tab="madre"]').click();
     closeModal("modal-listafinal");
   }));
 
@@ -4593,7 +4656,6 @@ const db = firebase.firestore();
       renderHistorial();
       renderDashboard(app.meta.stats);
       closeModal("modal-nps");
-      document.querySelector('.tab[data-tab="nps"]').click();
     }catch(err){
       console.error("No se pudo guardar el NPS:", err);
       setSaveStatus("");
@@ -5757,8 +5819,8 @@ const db = firebase.firestore();
   // ---------- tabs, search, download ----------
   document.querySelectorAll(".tab").forEach(tab => {
     tab.addEventListener("click", () => {
-      // Dashboard, NPS e Historial se abren en su ventana, no como pestaña.
-      if(VISTAS[tab.dataset.tab]){ abrirVista(tab.dataset.tab); return; }
+      // Dashboard, NPS e Historial se abren en su ventana, no como pestaña. "madre" es una pestaña normal dentro de la ventana de la tabla madre, que solo se abre con su botón.
+      if(tab.dataset.tab !== "madre" && VISTAS[tab.dataset.tab]){ abrirVista(tab.dataset.tab); return; }
       document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
       document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
       tab.classList.add("active");
