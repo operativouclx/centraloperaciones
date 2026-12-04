@@ -670,7 +670,7 @@
       <input type="file" id="file-santander" accept=".xlsx,.xls,.csv">
       <label style="display:flex;align-items:flex-start;gap:8px;margin-top:12px;font-size:13px;color:var(--ink);cursor:pointer;">
         <input type="checkbox" id="santander-solo-completar" style="margin-top:3px;">
-        <span><strong>Solo completar datos</strong> (para bases viejas): no quita ni agrega a nadie, no cambia los totales de Santander ni el estatus. Solo llena lo que falte en quienes ya están en la base, como la entidad.</span>
+        <span><strong>Solo completar datos</strong> (para bases viejas): no quita ni agrega a nadie, no cambia los totales de Santander ni el estatus. Solo llena lo que falte en quienes ya están en la base, como la entidad, y guarda las columnas que el archivo traiga de más (edad, género, ciudad...).</span>
       </label>
       <div id="mapping-santander" class="hidden" style="margin-top:16px;"></div>
       <div class="cross-cta hidden" id="cta-santander">
@@ -2947,9 +2947,34 @@ const db = firebase.firestore();
     }
     return t;
   }
+  // Columnas de todas las filas, en orden de aparición (no todas las
+  // personas traen las mismas columnas extra).
+  function columnasDe(rows){
+    const cols = [], seen = new Set();
+    rows.forEach(r => Object.keys(r).forEach(k => { if(!seen.has(k)){ seen.add(k); cols.push(k); } }));
+    return cols;
+  }
+  // Todo lo que trae el archivo y no es una columna estándar se guarda tal
+  // cual junto a la persona (edad, género, ciudad, escolaridad, avance por
+  // actividad...). Nunca se guardan contraseñas, identificaciones oficiales
+  // (DNI/pasaporte/CURP) ni datos bancarios (IBAN/CLABE).
+  const COLUMNA_NO_GUARDAR = /contrase|password|passwd|dni|passport|pasaporte|curp|^iban$|clabe|identifiertype/i;
+  function extrasDeFila(r, headers, usadas){
+    const e = {};
+    headers.forEach(h => {
+      const k = String(h == null ? "" : h).trim();
+      if(!k || usadas.has(h) || COLUMNA_NO_GUARDAR.test(k) || /^__.*__$/.test(k)) return;
+      const v = r[h];
+      if(v === null || v === undefined) return;
+      const esFecha = v instanceof Date || (typeof v === "number" && /fecha|date|nacimiento|hora|acceso|entrada/i.test(k));
+      const t = esFecha ? fechaTexto(v) : String(v).trim();
+      if(t !== "") e[k] = t;
+    });
+    return e;
+  }
   // Datos opcionales de plataforma que se guardan junto a cada persona.
   function extrasPlataforma(std, s){
-    const e = {};
+    const e = Object.assign({}, s.extra || {});
     if(std.genValor) e["Generación"] = std.genValor;
     if(s.usuario) e["Usuario"] = s.usuario;
     if(s.inscripcion) e["Fecha de inscripción"] = s.inscripcion;
@@ -3048,6 +3073,8 @@ const db = firebase.firestore();
     const txt = v => (v === null || v === undefined) ? "" : String(v).trim();
     const byEmail = new Map();
     let sinAvance = 0;
+    const usadas = new Set(Object.values(cols).filter(Boolean));
+    if(colGen) usadas.add(colGen);
     entries.forEach(({r, fila}) => {
       const emailRaw = txt(r[cols.correo]);
       const email = normalize(emailRaw);
@@ -3078,7 +3105,8 @@ const db = firebase.firestore();
         grupo: cols.grupo ? txt(r[cols.grupo]) : "",
         entidad: cols.entidad ? normalizarEntidad(txt(r[cols.entidad])) : "",
         telefono: cols.telefono ? txt(r[cols.telefono]) : "",
-        codigoPostal: cols.codigopostal ? normalizarCP(txt(r[cols.codigopostal])) : ""
+        codigoPostal: cols.codigopostal ? normalizarCP(txt(r[cols.codigopostal])) : "",
+        extra: extrasDeFila(r, p.headers, usadas)
       };
       const prev = byEmail.get(email);
       if(prev){
@@ -3183,8 +3211,12 @@ const db = firebase.firestore();
       else add("– " + c.label + " — no viene (opcional)", "color:var(--ink-soft);");
     });
     const usadas = new Set(Object.values(std.cols).filter(Boolean));
+    if(std.cols.generacion || std.cols.grupo) usadas.add(std.cols.generacion || std.cols.grupo);
     const ignoradas = p.headers.filter(h => h && !usadas.has(h));
-    if(ignoradas.length) add("Columnas que no se usan: " + ignoradas.slice(0, 8).join(", ") + (ignoradas.length > 8 ? "…" : ""), "color:var(--ink-soft);margin-top:4px;");
+    const noSeGuardan = ignoradas.filter(h => COLUMNA_NO_GUARDAR.test(h));
+    const seGuardan = ignoradas.filter(h => !COLUMNA_NO_GUARDAR.test(h));
+    if(seGuardan.length) add("Columnas extra que se guardan tal cual: " + seGuardan.slice(0, 12).join(", ") + (seGuardan.length > 12 ? " y " + (seGuardan.length - 12) + " más" : ""), "color:var(--ink-soft);margin-top:4px;");
+    if(noSeGuardan.length) add("No se guardan (contraseñas, identificaciones o datos bancarios): " + noSeGuardan.join(", "), "color:var(--ink-soft);margin-top:2px;");
 
     std.errors.forEach(t => add("✗ " + t, "color:var(--rust);font-weight:700;margin-top:8px;"));
     if(!std.errors.length){
@@ -3487,6 +3519,12 @@ const db = firebase.firestore();
         if(r.codigoPostal && !rec.codigoPostal) cambios.codigoPostal = r.codigoPostal;
         if(r.nombres && !rec.nombres) cambios.nombres = r.nombres;
         if(r.apellidos && !rec.apellidos) cambios.apellidos = r.apellidos;
+        const exAntes = rec.santanderExtra || {};
+        const exNuevos = Object.keys(r.extra || {}).filter(k => !(k in exAntes));
+        if(exNuevos.length){
+          cambios.santanderExtra = Object.assign({}, exAntes);
+          exNuevos.forEach(k => { cambios.santanderExtra[k] = r.extra[k]; });
+        }
         if(!Object.keys(cambios).length) return rec;
         completados++;
         return Object.assign({}, rec, cambios);
@@ -3519,7 +3557,7 @@ const db = firebase.firestore();
       keys.add(key);
       const base = {
         nombre: s.nombre, email: s.emailRaw, nombres: s.nombres, apellidos: s.apellidos,
-        santanderExtra: {"Estatus": s.estatusRaw},
+        santanderExtra: Object.assign({}, s.extra || {}, {"Estatus": s.estatusRaw}),
         ultimaCargaSantander: today, presenteUltimaCarga: true
       };
       if(s.entidad) base.entidad = s.entidad;
@@ -5015,7 +5053,7 @@ const db = firebase.firestore();
     const thead = panel.querySelector("thead");
     thead.innerHTML = "";
     if(!rows.length) return;
-    const cols = Object.keys(rows[0]);
+    const cols = columnasDe(rows);
     const headRow = el("tr");
     cols.forEach(c => headRow.appendChild(el("th", {}, [document.createTextNode(c)])));
     thead.appendChild(headRow);
@@ -5024,7 +5062,7 @@ const db = firebase.firestore();
   function renderTableInto(key, rows){
     const panel = document.querySelector('.tab-panel[data-panel="' + key + '"]');
     renderTableHead(key, rows);
-    const cols = rows.length ? Object.keys(rows[0]) : [];
+    const cols = columnasDe(rows);
     renderRows(panel.querySelector("tbody"), rows, cols);
   }
 
@@ -5872,7 +5910,7 @@ const db = firebase.firestore();
     const q = input ? normalize(input.value) : "";
     const filterValue = tableFilterState[key] || "all";
     const rows = currentRowsFor(key);
-    const cols = rows.length ? Object.keys(rows[0]) : [];
+    const cols = columnasDe(rows);
     let filtered = rows.filter(r => matchesFilter(r, filterValue));
     if(q) filtered = filtered.filter(r => cols.some(c => normalize(r[c]).includes(q)));
     const panel = document.querySelector('.tab-panel[data-panel="' + key + '"]');
