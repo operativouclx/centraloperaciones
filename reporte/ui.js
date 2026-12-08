@@ -95,6 +95,12 @@
     delete base.match; delete base.clave;
     const cfg = Object.assign({no_retroceso: true, inscritos_fijos: null, becas_fijas: null}, base, S.cfgs[c.slug] || {});
     cfg.clave = def ? def.clave : null;
+    // Todas las generaciones de No+Violencia salen juntas en un PDF, como
+    // VocaAcción, aunque se llamen distinto (G5, VI…) o se hayan guardado sin grupo.
+    if(!cfg.grupo_pdf){
+      const n = norm(c.slug + " " + c.displayName);
+      if(n.includes("violencia") && !n.includes("add on")) cfg.grupo_pdf = "No+Violencia";
+    }
     return cfg;
   }
   const incluidos = () => S.cursos.map(c => ({c, cfg: cfgDe(c)})).filter(x => x.cfg.incluir).sort((a, b) => (a.cfg.orden - b.cfg.orden) || a.cfg.nombre.localeCompare(b.cfg.nombre));
@@ -359,7 +365,7 @@
     const c = x.cfg, f = (k, lbl, tipo) => '<label>' + lbl + '<input class="input-text" data-cfg="' + k + '" type="' + (tipo || "text") + '" value="' + esc(c[k] === null || c[k] === undefined ? "" : c[k]) + '"></label>';
     const sn = (k, lbl) => '<label>' + lbl + '<select class="input-text" data-cfg="' + k + '"><option value="1"' + (c[k] ? " selected" : "") + '>Sí</option><option value="0"' + (c[k] ? "" : " selected") + ">No</option></select></label>";
     return '<div class="rm-cfg">' + f("nombre", "Nombre en el dashboard") + f("hoja", "Hoja en el Excel") + f("logo", "Logo (archivo en assets/course-logos)") + f("logo_alto", "Alto del logo (px)", "number") +
-      f("grupo_pdf", "Grupo de PDF (vacío = uno por curso)") + f("orden", "Orden", "number") + f("inscritos_fijos", "Inscritos fijos (si FINALIZADA)", "number") + f("becas_fijas", "Becas fijas (si FINALIZADA)", "number") +
+      f("grupo_pdf", "Grupo de PDF (vacío = uno por curso; No+Violencia siempre va junta)") + f("orden", "Orden", "number") + f("inscritos_fijos", "Inscritos fijos (si FINALIZADA)", "number") + f("becas_fijas", "Becas fijas (si FINALIZADA)", "number") +
       sn("usa_nps", "Usa NPS") + sn("incluir", "Incluir en el reporte") + sn("no_retroceso", "Regla de no retroceso") + "</div>" +
       '<div class="rm-row">' + btn("cfg-guardar", "Guardar configuración", 'data-slug="' + esc(x.c.slug) + '"', "btn-primary") + "</div>";
   }
