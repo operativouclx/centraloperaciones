@@ -66,6 +66,15 @@
         }
         return out;
       },
+      // Un solo curso de un mes (captura manual). La ficha del mes solo se crea
+      // si no existía, para no pisar un cierre ya hecho.
+      async saveCierreCurso(periodo, metaNueva, slug, data){
+        const ref = db.collection("cierres").doc(periodo);
+        const b = db.batch();
+        if(metaNueva) b.set(ref, metaNueva);
+        b.set(ref.collection("cursos").doc(slug), data);
+        await b.commit();
+      },
       async saveCierre(periodo, meta, porCurso){
         const ref = db.collection("cierres").doc(periodo);
         const b = db.batch();
@@ -77,7 +86,7 @@
   }
 
   // ---- estado ----
-  const S = {store: null, cursos: [], cfgs: {}, cierres: [], masters: {}, nps: {}, nppend: {}, avisos: {}, logos: {}, corte: "", abierto: false, cfgAbierta: null, correo: null, pdfs: false};
+  const S = {store: null, cursos: [], cfgs: {}, cierres: [], masters: {}, nps: {}, nppend: {}, avisos: {}, logos: {}, corte: "", abierto: false, cfgAbierta: null, correo: null, pdfs: false, hist: null};
   let host = null;
 
   function cfgDe(c){
@@ -305,7 +314,7 @@
       '<span class="rm-info">Se compara contra el cierre anterior de cada curso. Mes actual: ' + esc(periodo()) + ". Cierres guardados: " + (S.cierres.map(c => c.id).sort().join(", ") || "ninguno") + ".</span></div>";
     h += '<div class="rm-bar">' + btn("pdfs", "Descargar PDFs", bloq ? "disabled" : "", "btn-primary") + btn("xlsx", "Descargar base completa", bloq ? "disabled" : "", "btn-primary") +
       btn("correo", "Copiar correo", bloq ? "disabled" : "", "btn-primary") + btn("cerrar-mes", "Cerrar mes", bloq ? "disabled" : "") +
-      (S.cierres.length ? "" : btn("sembrar", "Sembrar cierre 2026-10")) + (bloq ? '<span class="rm-warn">' + esc(bloq) + "</span>" : '<span class="rm-ok">Todo listo para descargar.</span>') + "</div>";
+      (S.cierres.some(c => !c.manual) ? "" : btn("sembrar", "Sembrar cierre 2026-10")) + (bloq ? '<span class="rm-warn">' + esc(bloq) + "</span>" : '<span class="rm-ok">Todo listo para descargar.</span>') + "</div>";
     if(S.pdfs) h += await htmlPdfs();
     if(S.correo) h += htmlCorreo();
     for(const x of xs) h += await htmlCurso(x);
@@ -338,8 +347,10 @@
     avisosDe(x, k).forEach(a => h += '<div class="rm-warn"><label><input type="checkbox" data-aviso="' + esc(slug) + '|' + esc(a.id) + '"' + (aceptado(slug, a.id) ? " checked" : "") + "> Aceptar</label> " + esc(a.texto) + "</div>");
     if(!k.prev) h += '<div class="rm-info">Sin cierre anterior: el dashboard no lleva indicadores de cambio.</div>';
     h += '<div class="rm-row">' + btn("ver-base", "Ver base", 'data-slug="' + esc(slug) + '"') + btn("bajar-base", "Descargar base (Excel)", 'data-slug="' + esc(slug) + '"') +
-      btn("cfg", "Configuración", 'data-slug="' + esc(slug) + '"') + btn("recargar", "Releer datos", 'data-slug="' + esc(slug) + '"') + "</div>";
+      btn("cfg", "Configuración", 'data-slug="' + esc(slug) + '"') + btn("recargar", "Releer datos", 'data-slug="' + esc(slug) + '"') +
+      btn("hist", "Datos de meses anteriores", 'data-slug="' + esc(slug) + '"') + "</div>";
     if(S.cfgAbierta === slug) h += htmlCfg(x);
+    if(S.hist && S.hist.slug === slug) h += htmlHist(x);
     h += '<div class="rm-prev">' + await paginaDe(x) + "</div></div>";
     return h;
   }
@@ -351,6 +362,53 @@
       f("grupo_pdf", "Grupo de PDF (vacío = uno por curso)") + f("orden", "Orden", "number") + f("inscritos_fijos", "Inscritos fijos (si FINALIZADA)", "number") + f("becas_fijas", "Becas fijas (si FINALIZADA)", "number") +
       sn("usa_nps", "Usa NPS") + sn("incluir", "Incluir en el reporte") + sn("no_retroceso", "Regla de no retroceso") + "</div>" +
       '<div class="rm-row">' + btn("cfg-guardar", "Guardar configuración", 'data-slug="' + esc(x.c.slug) + '"', "btn-primary") + "</div>";
+  }
+
+  // ---- datos de meses anteriores, a mano ----
+  const ETIQUETAS_HIST = [["insc", "Inscritos"], ["beca", "Becas asignadas"], ["plat", "En plataforma"], ["falta", "Por registrar"], ["act", "Activos"], ["inact", "Inactivos (vacío = plataforma − activos)"],
+    ["b1", "Iniciando (1–25%)"], ["b2", "A medio camino (26–50%)"], ["b3", "Avanzando (51–79%)"], ["b4", "Por terminar (80–99%)"], ["fin", "Terminaron (100%)"],
+    ["promotores", "NPS: promotores"], ["pasivos", "NPS: pasivos"], ["detractores", "NPS: detractores"]];
+  const cierreCursoDe = (mes, slug) => { const c = S.cierres.find(y => y.id === mes); return c && c.cursos ? c.cursos[slug] || null : null; };
+  function mesPrevio(per){
+    const [a, m] = per.split("-").map(Number);
+    return m === 1 ? (a - 1) + "-12" : a + "-" + String(m - 1).padStart(2, "0");
+  }
+  const ultimoDia = mes => { const [a, m] = mes.split("-").map(Number); return mes + "-" + String(new Date(a, m, 0).getDate()).padStart(2, "0"); };
+  function valoresHist(slug){
+    const g = cierreCursoDe(S.hist.mes, slug) || {}, nps = g.nps || {};
+    const v = {};
+    ETIQUETAS_HIST.forEach(([k]) => { const x = ["promotores", "pasivos", "detractores"].includes(k) ? nps[k] : g[k]; v[k] = x === null || x === undefined ? "" : String(x); });
+    return Object.assign(v, S.hist.borrador);
+  }
+  function htmlHist(x){
+    const slug = x.c.slug, v = valoresHist(slug);
+    const meses = S.cierres.filter(c => c.cursos && c.cursos[slug]).map(c => c.id).sort();
+    return '<div class="rm-card" style="margin-top:10px"><h3>Datos de meses anteriores</h3>' +
+      '<div class="rm-row"><label>Mes <input type="month" class="input-text" id="rm-hist-mes" value="' + esc(S.hist.mes) + '" max="' + esc(mesPrevio(periodo())) + '"></label>' +
+      "<span>Meses guardados de este curso: " + (meses.join(", ") || "ninguno") + ".</span></div>" +
+      '<div class="rm-info">Llena lo que tengas; lo que dejes vacío no muestra cambio. El reporte compara contra el mes guardado más reciente antes del corte. Si «Terminaron» es mayor que en la base actual, la regla de no retroceso mostrará ese número.</div>' +
+      '<div class="rm-cfg">' + ETIQUETAS_HIST.map(([k, l]) => "<label>" + l + '<input class="input-text" type="number" min="0" step="1" data-hist="' + k + '" value="' + esc(v[k]) + '"></label>').join("") + "</div>" +
+      '<div class="rm-row">' + btn("hist-guardar", "Guardar " + esc(S.hist.mes), 'data-slug="' + esc(slug) + '"', "btn-primary") + btn("hist", "Cerrar", 'data-slug="' + esc(slug) + '"') + "</div></div>";
+  }
+  async function guardarHist(slug){
+    const x = incluidos().find(y => y.c.slug === slug);
+    const mes = S.hist.mes;
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return alert("Elige el mes.");
+    if(mes >= periodo()) return alert("El mes debe ser anterior al del corte (" + periodo() + ").");
+    const r = M.datosHistoricos(valoresHist(slug));
+    if(r.errores.length) return alert(r.errores.join("\n"));
+    if(r.avisos.length && !confirm(r.avisos.join("\n") + "\n\n¿Guardar así?")) return;
+    const previo = cierreCursoDe(mes, slug);
+    if(previo && !confirm("Ya hay datos de " + mes + " para este curso. ¿Reemplazarlos?")) return;
+    const data = Object.assign({convocatoria: x.cfg.convocatoria, ajustes: []}, previo || {}, r.datos,
+      {nps: r.nps, nombre: x.cfg.nombre, fecha_corte: (previo && previo.fecha_corte) || ultimoDia(mes), manual: true,
+       capturado_por: S.store.usuario().email || "", capturado: new Date().toISOString()});
+    const nueva = S.cierres.some(c => c.id === mes) ? null : {fecha_corte: ultimoDia(mes), cerrado_por: S.store.usuario().email || "", cerrado: new Date().toISOString(), manual: true};
+    await S.store.saveCierreCurso(mes, nueva, slug, data);
+    S.cierres = await S.store.listCierres();
+    S.hist.borrador = {};
+    alert("Datos de " + mes + " guardados para " + x.cfg.nombre + ".");
+    render();
   }
 
   async function htmlPdfs(){
@@ -426,6 +484,8 @@
       else if(act === "modal-cerrar") b.closest(".rm-modal").remove();
       else if(act === "cargar" || act === "recargar"){ delete S.masters[slug]; b.disabled = true; await asegurarMasters([incluidos().concat(S.cursos.map(c => ({c, cfg: cfgDe(c)}))).find(y => y.c.slug === slug)]); render(); }
       else if(act === "cfg"){ S.cfgAbierta = S.cfgAbierta === slug ? null : slug; render(); }
+      else if(act === "hist"){ S.hist = S.hist && S.hist.slug === slug ? null : {slug, mes: mesPrevio(periodo()), borrador: {}}; render(); }
+      else if(act === "hist-guardar") await guardarHist(slug);
       else if(act === "cfg-guardar"){
         const d = {};
         host.querySelectorAll("[data-cfg]").forEach(i => {
@@ -467,6 +527,8 @@
     try{
       if(t.id === "rm-corte"){ S.corte = t.value; try{ localStorage.setItem("rm-corte", S.corte); }catch(_){ } S.avisos = {}; render(); }
       else if(t.dataset.aviso){ const [s, id] = t.dataset.aviso.split("|"); (S.avisos[s] = S.avisos[s] || {})[id] = t.checked; render(); }
+      else if(t.id === "rm-hist-mes"){ S.hist.mes = t.value; S.hist.borrador = {}; render(); }
+      else if(t.dataset.hist){ S.hist.borrador[t.dataset.hist] = t.value; }
       else if(t.dataset.conv){ const s = t.dataset.conv; await S.store.saveConfig(s, {convocatoria: t.value}); S.cfgs[s] = Object.assign(S.cfgs[s] || {}, {convocatoria: t.value}); render(); }
       else if(t.dataset.nps && t.files[0]){
         const x = incluidos().find(y => y.c.slug === t.dataset.nps);

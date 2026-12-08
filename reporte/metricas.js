@@ -95,6 +95,34 @@
     return c ? c.cursos[cursoId] : null;
   }
 
+  // ---- Datos de meses anteriores capturados a mano ----
+  const CAMPOS_HISTORICOS = ["insc", "beca", "plat", "falta", "act", "inact", "b1", "b2", "b3", "b4", "fin"];
+  // valores: textos del formulario. Lo vacío queda en null (ese indicador no
+  // muestra cambio). Devuelve {datos, nps, errores, avisos}.
+  function datosHistoricos(valores){
+    const errores = [], avisos = [];
+    const num = k => {
+      const t = String(valores[k] === null || valores[k] === undefined ? "" : valores[k]).trim();
+      if(t === "") return null;
+      const n = Number(t.replace(/,/g, ""));
+      if(!Number.isInteger(n) || n < 0){ errores.push("«" + t + "» no es un número entero válido."); return null; }
+      return n;
+    };
+    const datos = {};
+    CAMPOS_HISTORICOS.forEach(k => { datos[k] = num(k); });
+    if(datos.inact === null && datos.plat !== null && datos.act !== null && datos.plat >= datos.act) datos.inact = datos.plat - datos.act;
+    const p = num("promotores"), s = num("pasivos"), d = num("detractores");
+    const nps = (p === null && s === null && d === null) ? null : {promotores: p || 0, pasivos: s || 0, detractores: d || 0};
+    if(!nps && CAMPOS_HISTORICOS.every(k => datos[k] === null)) errores.push("Captura al menos un dato.");
+    if(datos.act !== null && datos.plat !== null && datos.act > datos.plat) avisos.push("Hay más activos que personas en plataforma.");
+    const tramos = ["b1", "b2", "b3", "b4", "fin"];
+    if(datos.act !== null && tramos.every(k => datos[k] !== null)){
+      const suma = tramos.reduce((a, k) => a + datos[k], 0);
+      if(suma !== datos.act) avisos.push("Los tramos de avance suman " + suma + " y los activos son " + datos.act + ".");
+    }
+    return {datos, nps, errores, avisos};
+  }
+
   // ---- Frescura ----
   function fechaDeTexto(s){
     if(!s) return null;
@@ -131,6 +159,12 @@
   function chipTasa(fin, pfin, r, pr){
     if(pfin === null || pfin === undefined) return null;
     const d = fin - pfin;
+    // Sin la base del mes anterior (p. ej. captura manual sin becas) no hay
+    // puntos porcentuales que comparar: solo se muestran las personas.
+    if(pr === null || pr === undefined){
+      if(d === 0) return {tipo: "igual", texto: "= sin cambio"};
+      return {tipo: tono(d > 0, "up"), subio: d > 0, texto: Math.abs(d).toLocaleString("en-US") + " pers."};
+    }
     const dp = r - pr;
     if(d === 0 && dp === 0) return {tipo: "igual", texto: "= sin cambio"};
     const sube = d !== 0 ? d > 0 : dp > 0;
@@ -162,6 +196,6 @@
   return {
     pct, parseProgreso, calcularMetricas, aplicarNoRetroceso, tasaSantander, tasaOperativa,
     tipoNps, npsDesdeCalificaciones, npsScore, npsTotal, cierreAnterior, frescura,
-    ultimaActualizacion, chipConteo, chipTasa, fechaCorteCorta, fechaCorteLarga, mesAnio, periodoDe
+    ultimaActualizacion, chipConteo, chipTasa, datosHistoricos, CAMPOS_HISTORICOS, fechaCorteCorta, fechaCorteLarga, mesAnio, periodoDe
   };
 });

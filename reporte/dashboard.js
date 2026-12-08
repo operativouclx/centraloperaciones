@@ -77,8 +77,8 @@
     const logoHtml = d.logoSrc ? '<img src="' + esc(d.logoSrc) + '" style="height:' + (d.logoAlto || 48) + 'px;width:auto;max-width:200px;object-fit:contain;flex-shrink:0;"><div style="width:1px;height:34px;background:#d8d3ef;flex-shrink:0;"></div>' : "";
     const falta = m.falta > 0 ? '<div style="font-size:12px;color:#8a85a2;margin-top:8px;font-weight:500;">' + m.falta + " por registrar en plataforma</div>" : "";
     const ts = M.tasaSantander(m), to = M.tasaOperativa(m);
-    const pts = (pv && pv.fin !== null && pv.fin !== undefined) ? M.pct(pv.fin, pv.beca) : null;
-    const pto = (pv && pv.fin !== null && pv.fin !== undefined) ? M.pct(pv.fin, pv.act) : null;
+    const pts = (pv && pv.fin !== null && pv.fin !== undefined && pv.beca) ? M.pct(pv.fin, pv.beca) : null;
+    const pto = (pv && pv.fin !== null && pv.fin !== undefined && pv.act) ? M.pct(pv.fin, pv.act) : null;
     const chipTermino = (r, pr) => chipHtml(M.chipTasa(m.fin, g("fin"), r, pr), true);
     const card = "background:#f4f2fb;border:1px solid #e4e0f5;border-radius:14px;padding:20px 20px;";
     const kpi = (n, l, p, pn) => '<div style="flex:1;' + card + '"><div style="font-weight:800;font-size:34px;color:#1a1454;letter-spacing:-0.5px;">' + fmt(n) + "</div>" +
