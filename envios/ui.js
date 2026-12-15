@@ -1,4 +1,4 @@
-/* Pantalla "Correos del participante" de un curso. */
+/* Pestaña "Correos de hoy" de la tabla madre. */
 (function(root){
   const R = root.EnviosReglas;
   // Pega aquí la URL del Apps Script publicado (no es secreta; la clave de Brevo nunca va aquí).
@@ -16,33 +16,52 @@
     return b;
   }
 
-  function abrir(d){
+  // Pinta la pestaña "Correos de hoy" dentro de la tabla madre.
+  function pintar(cont, d){
     const hoy = d.hoy();
     const grupos = R.agrupar(d.master, hoy);
-    const fondo = el("div", {class: "modal-overlay"});
-    const caja = el("div", {class: "modal-box"}, [
-      boton("×", () => fondo.remove(), "modal-close"),
-      el("h3", {class: "modal-title"}, "Correos del participante: " + d.curso),
-      el("p", {class: "muted"}, "Lo que toca hoy según las reglas. Nada se envía a participantes desde esta pantalla.")
-    ]);
-    const tabla = el("table", {}, el("tr", {}, ["Correo", "Personas", ""].map(t => el("th", {}, t))));
-    Object.keys(R.CORREOS).filter(c => grupos[c]).forEach(c => {
+    const codigos = Object.keys(R.CORREOS).filter(c => grupos[c]);
+    cont.innerHTML = "";
+    cont.appendChild(el("p", {class: "muted"}, "Lo que toca hoy según las reglas. Nada se envía a participantes desde aquí."));
+    if(!codigos.length){ cont.appendChild(el("p", {}, "Hoy no toca ningún correo.")); return 0; }
+    const barra = el("div", {class: "quick-filters", style: "margin-bottom:12px;"});
+    const detalle = el("div", {});
+    function elegir(c){
+      cont.dataset.elegido = c;
+      barra.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.codigo === c));
       const lista = grupos[c];
-      const celda = el("td", {}, [
-        boton("CSV para Brevo", () => d.descargar(c, lista)),
+      detalle.innerHTML = "";
+      detalle.appendChild(el("div", {class: "table-toolbar"}, [
+        el("strong", {}, c + " · " + R.CORREOS[c] + " (" + lista.length + ")"),
+        boton("CSV para Brevo", () => d.descargar(c, lista), "btn-primary"),
         boton("Marcar enviados", async e => {
           if(!confirm("¿Ya enviaste «" + R.CORREOS[c] + "» a estas " + lista.length + " personas desde Brevo?")) return;
           e.target.disabled = true;
-          try{ await d.marcar(c, lista, hoy); e.target.textContent = "Registrado"; }
+          try{ await d.marcar(c, lista, hoy); }
           catch(err){ e.target.disabled = false; alert("No se pudo registrar: " + err.message); }
         }),
         boton("Prueba a mi correo", () => probar(c, d))
-      ]);
-      tabla.appendChild(el("tr", {}, [el("td", {}, c + " · " + R.CORREOS[c]), el("td", {}, String(lista.length)), celda]));
+      ]));
+      const filas = lista.slice(0, 200).map(p => {
+        const ult = (p.envios || []).slice(-1)[0];
+        return el("tr", {}, [d.nombre(p), d.correo(p), (p.progreso || 0) + "%", ult ? ult.c + " · " + ult.f : "—"].map(v => el("td", {}, v)));
+      });
+      detalle.appendChild(el("div", {class: "table-scroll"}, el("table", {}, [
+        el("thead", {}, el("tr", {}, ["Nombre", "Correo", "Avance", "Último correo"].map(t => el("th", {}, t)))),
+        el("tbody", {}, filas)
+      ])));
+      if(lista.length > 200) detalle.appendChild(el("p", {class: "muted"}, "Se muestran 200. El CSV trae las " + lista.length + "."));
+    }
+    codigos.forEach(c => {
+      const b = boton(c + " · " + R.CORREOS[c] + " (" + grupos[c].length + ")", () => elegir(c));
+      b.className = "filter-chip";
+      b.dataset.codigo = c;
+      barra.appendChild(b);
     });
-    caja.appendChild(Object.keys(grupos).length ? el("div", {class: "table-scroll"}, tabla) : el("p", {}, "Hoy no toca ningún correo."));
-    fondo.appendChild(caja);
-    document.body.appendChild(fondo);
+    cont.appendChild(barra);
+    cont.appendChild(detalle);
+    elegir(grupos[cont.dataset.elegido] ? cont.dataset.elegido : codigos[0]);
+    return codigos.reduce((n, c) => n + grupos[c].length, 0);
   }
 
   async function probar(codigo, d){
@@ -54,5 +73,5 @@
     }catch(err){ alert("No se pudo conectar: " + err.message); }
   }
 
-  root.EnviosUI = {abrir};
+  root.EnviosUI = {pintar};
 })(window);
