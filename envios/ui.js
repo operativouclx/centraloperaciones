@@ -2,7 +2,7 @@
 (function(root){
   const R = root.EnviosReglas;
   // Pega aquí la URL del Apps Script publicado (no es secreta; la clave de Brevo nunca va aquí).
-  const URL_PUENTE = "";
+  const URL_PUENTE = "https://script.google.com/macros/s/AKfycbwYS4xUeYft6eQfjSJ7Qk3bkutOEHlmoRk-fb7YsM0Yv2ceJex3jIQx3NsvoSShizI/exec";
 
   function el(tag, attrs, hijos){
     const n = document.createElement(tag);
