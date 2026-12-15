@@ -1,4 +1,4 @@
-/* Pestaña "Correos de hoy" de la tabla madre. */
+/* Ventana del botón Brevo. */
 (function(root){
   const R = root.EnviosReglas;
   // Pega aquí la URL del Apps Script publicado (no es secreta; la clave de Brevo nunca va aquí).
@@ -16,7 +16,7 @@
     return b;
   }
 
-  // Pinta la pestaña "Correos de hoy" dentro de la tabla madre.
+  // Pinta los correos de hoy.
   function pintar(cont, d){
     const hoy = d.hoy();
     const grupos = R.agrupar(d.master, hoy);

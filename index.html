@@ -21,8 +21,8 @@
 <script src="reporte/export-xlsx.js"></script>
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
-<script src="envios/reglas.js"></script>
-<script src="envios/ui.js"></script>
+<script src="envios/reglas.js?v=3"></script>
+<script src="envios/ui.js?v=3"></script>
 
 <style>
   :root{
@@ -474,7 +474,7 @@
             <button class="btn btn-ghost btn-small" data-vista="madre" type="button">Ver tabla madre</button>
             <button class="btn btn-ghost btn-small" data-vista="nps" type="button">Ver NPS</button>
             <button class="btn btn-ghost btn-small" id="btn-open-ux" type="button" title="Recorrido del participante de este programa">Ver UX del participante</button>
-            <button class="btn btn-ghost btn-small" id="btn-open-envios" type="button" title="Qué correo le toca hoy a cada participante">Correos del participante</button>
+            <button class="btn btn-ghost btn-small" id="btn-open-envios" type="button" title="Qué correo le toca hoy a cada participante">Brevo</button>
             <button class="btn btn-ghost btn-small" data-vista="historial" type="button">Historial de cargas</button>
           </div>
           <div class="save-status" id="save-status"></div>
@@ -499,7 +499,6 @@
       <div id="madre-wrap">
       <div class="tabs">
         <button class="tab active" data-tab="madre">Tabla madre <span class="badge" id="badge-madre">0</span></button>
-        <button class="tab hidden" data-tab="correos">Correos de hoy <span class="badge" id="badge-correos">0</span></button>
         <button class="tab" data-tab="alta">Faltan por dar de alta <span class="badge" id="badge-alta">0</span></button>
         <button class="tab" data-tab="revisar">En plataforma, no en Santander <span class="badge" id="badge-revisar">0</span></button>
         <button class="tab hidden" data-tab="becas">Becas sin correo <span class="badge" id="badge-becas">0</span></button>
@@ -529,8 +528,6 @@
         </div>
         <div class="table-scroll"><table><thead></thead><tbody></tbody></table></div>
       </div>
-
-      <div class="tab-panel" data-panel="correos"><div id="correos-body"></div></div>
 
       <div class="tab-panel" data-panel="alta">
         <div class="table-toolbar">
@@ -2881,7 +2878,6 @@ const db = firebase.firestore();
   }
 
   function renderTablesLoading(){
-    document.getElementById("correos-body").innerHTML = "";
     // "revisar" ya se conoce desde meta.lastRun (sin esperar la tabla
     // madre completa); solo "madre" y "alta" necesitan la tabla madre y
     // muestran el aviso de carga mientras tanto.
@@ -4474,22 +4470,21 @@ const db = firebase.firestore();
     body.appendChild(marco);
   });
 
-  // ---------- correos del participante (pestaña de la tabla madre) ----------
-  function esMiPrepa(){
-    const meta = app.meta || {};
-    const familia = meta.familia || inferFamiliaLegacy(app.slug, meta.displayName) || meta.displayName || "";
-    return !!app.meta && squash(familia).startsWith("miprepa");
-  }
-  function renderCorreos(){
-    const ver = esMiPrepa();
-    const tab = document.querySelector('.tab[data-tab="correos"]');
-    tab.classList.toggle("hidden", !ver);
-    document.getElementById("btn-open-envios").classList.toggle("hidden", !ver);
-    if(!ver){
-      if(tab.classList.contains("active")) document.querySelector('.tab[data-tab="madre"]').click();
-      return;
-    }
-    const total = EnviosUI.pintar(document.getElementById("correos-body"), {
+  // ---------- correos del participante ----------
+  document.getElementById("btn-open-envios").addEventListener("click", () => {
+    if(!app.slug || !app.meta) return;
+    if(!app.masterReady){ alert("Espera a que termine de cargar el historial del curso."); return; }
+    const familia = app.meta.familia || inferFamiliaLegacy(app.slug, app.meta.displayName) || app.meta.displayName || "";
+    if(!squash(familia).startsWith("miprepa")){ alert("Por ahora los correos están definidos solo para Mi Prepa."); return; }
+    const fondo = el("div", {class:"modal-overlay"});
+    const cuerpo = el("div");
+    const cerrar = el("button", {type:"button", class:"modal-close"}, [document.createTextNode("×")]);
+    cerrar.addEventListener("click", () => fondo.remove());
+    fondo.appendChild(el("div", {class:"modal-box", style:"max-width:1100px;"}, [
+      cerrar, el("h3", {class:"modal-title"}, [document.createTextNode("Brevo — " + (app.meta.displayName || app.slug))]), cuerpo
+    ]));
+    document.body.appendChild(fondo);
+    const datos = {
       nombre: r => r.nombre || "",
       correo: emailDe,
       master: app.master,
@@ -4517,17 +4512,11 @@ const db = firebase.firestore();
           await batch.commit();
           chunk.forEach(r => { r.envios = (r.envios || []).concat({c: codigo, f: fecha}); });
         }
-        renderMasterTable();
+        EnviosUI.pintar(cuerpo, datos);
         await addLogRemote(slug, {date: nowISO(), tipo: "Correo", archivo: "", resumen: codigo + " enviado a " + lista.length + " persona(s)", por: quien()});
       }
-    });
-    document.getElementById("badge-correos").textContent = total;
-  }
-  document.getElementById("btn-open-envios").addEventListener("click", () => {
-    if(!app.slug || !app.meta) return;
-    if(!app.masterReady){ alert("Espera a que termine de cargar el historial del curso."); return; }
-    abrirVista("madre");
-    document.querySelector('.tab[data-tab="correos"]').click();
+    };
+    EnviosUI.pintar(cuerpo, datos);
   });
 
   // ---------- Lista final (cursos históricos) ----------
@@ -5132,17 +5121,13 @@ const db = firebase.firestore();
     Object.defineProperty(row, "_key", {value: record._key, enumerable: false});
     row["Estado"] = record.estado;
     row["Progreso"] = (typeof record.progreso === "number") ? record.progreso + "%" : "—";
-    if(esMiPrepa()){
-      const c = EnviosReglas.correoQueToca(record, todayISO());
-      row["Correo de hoy"] = c ? c + " · " + EnviosReglas.CORREOS[c] : "—";
-    }
     const np = nameParts(record);
     row["Nombres"] = np.nombres;
     row["Apellidos"] = np.apellidos;
     row["Email"] = emailDe(record);
     row["Entidad"] = record.entidad || "";
     row["Contraseña"] = record.password || "";
-    const usedKeys = new Set(["Estado","Progreso","Correo de hoy","Nombres","Apellidos","Nombre","Email","Contraseña"]);
+    const usedKeys = new Set(["Estado","Progreso","Nombres","Apellidos","Nombre","Email","Contraseña"]);
     // Primero lo de plataforma (lo que se revisa a diario) y luego lo de Santander.
     Object.keys(record.plataformaExtra || {}).forEach(c => {
       const label = usedKeys.has(c) ? c + " (Plataforma)" : c;
@@ -5201,7 +5186,6 @@ const db = firebase.firestore();
   }
 
   function renderMasterTable(){
-    renderCorreos();
     const rows = app.master.map(flattenMasterRow);
     renderTableHead("madre", rows);
     // El cuerpo de "madre" se pinta una sola vez, ya filtrado/buscado —
