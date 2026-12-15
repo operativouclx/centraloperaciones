@@ -32,8 +32,8 @@
       regs[k].n++;
     }));
     const filas = Object.values(regs).sort((a, b) => (b.f + b.c).localeCompare(a.f + a.c));
-    const brevo = cacheBrevo || [];
     function deBrevo(r){
+      const brevo = cacheBrevo || [];
       // La fecha anotada puede diferir un día de la de Brevo (zona horaria), por eso se acepta ±1 día.
       const t = Date.parse(r.f + "T12:00:00Z");
       return brevo.find(b => codigoDeNombre(b.nombre) === r.c && Math.abs(Date.parse(String(b.fecha || "").slice(0, 10) + "T12:00:00Z") - t) <= 86400000);
