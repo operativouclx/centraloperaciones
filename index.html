@@ -2363,6 +2363,7 @@ const db = firebase.firestore();
         app.selectedAnio = anio;
         renderAnioTabs(anios);
         renderCourseGroups();
+        renderClienteResumen();
       });
       wrap.appendChild(btn);
     });
@@ -2503,7 +2504,9 @@ const db = firebase.firestore();
     ).values()).filter(a => a !== null).sort();
     if(visibleCliente.some(c => !(c.anio || inferAnioLegacy(c.slug, c.displayName)))) anios.push(SIN_ANIO);
     if(app.selectedAnio == null || !anios.includes(app.selectedAnio)){
-      app.selectedAnio = anios.length ? anios[0] : null;
+      // Abre en el año actual si el cliente tiene cursos de ese año.
+      const actual = new Date().getFullYear();
+      app.selectedAnio = anios.includes(actual) ? actual : (anios.length ? anios[0] : null);
     }
     renderAnioTabs(anios);
     renderCourseGroups();
