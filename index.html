@@ -441,7 +441,7 @@
         <button class="btn btn-primary btn-small" id="btn-open-new-course" type="button">Nuevo curso</button>
         <button class="btn btn-primary btn-small" id="btn-open-lote" type="button" title="Sube varios archivos de Santander y de plataforma a la vez, eligiendo el curso de cada uno">Carga múltiple</button>
         <button class="btn btn-ghost btn-small" id="btn-export-full-db" type="button">Exportar Excel</button>
-        <button class="btn btn-ghost btn-small" id="btn-open-reporte" type="button" title="Dashboards en PDF, base completa, correo para Santander y cierre del mes">Reporte mensual</button>
+        <button class="btn btn-ghost btn-small" id="btn-open-reporte" type="button" title="Dashboards en PDF, base completa, correo para el cliente y cierre del mes">Reporte mensual</button>
       </div>
       <div id="courses-load-error" class="panel-note rust hidden" style="margin-top:10px;"></div>
       <select id="course-select" class="hidden"><option value="">Cargando...</option></select>
@@ -457,6 +457,11 @@
           <button type="button" id="btn-delete-course" class="btn-rename-course" title="Eliminar este curso por completo" style="color:var(--rust);">🗑 eliminar curso</button>
           <button type="button" id="btn-undo-today" class="btn-rename-course" title="Quita los registros nuevos que se agregaron hoy" style="color:var(--rust);">↩ quitar carga de hoy</button>
           <div id="course-moodle" class="hidden" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:13px;color:var(--ink-soft);"></div>
+          <div class="course-meta-list" style="margin-top:8px;align-items:center;font-size:13px;">
+            <div class="course-meta-item" id="cm-item-convocatoria-status"></div>
+            <div class="course-meta-item" id="cm-item-operacion-status"></div>
+            <div class="course-meta-item" id="cm-item-liga" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"></div>
+          </div>
           <div class="course-head-actions" style="margin-top:10px;">
             <button class="btn btn-primary btn-small" id="btn-open-santander" type="button" title="Se compara contra la tabla madre: solo se destacan los nuevos y los que cambiaron.">Subir Base Santander</button>
             <button class="btn btn-primary btn-small" id="btn-open-plataforma" type="button" title="Se cruza contra toda la tabla madre y se refresca el progreso de todos.">Subir Plataforma</button>
@@ -483,10 +488,6 @@
         <div class="step-num">3</div>
         <div class="step-body">
           <div class="step-title">Tabla madre y resultados</div>
-          <div class="course-meta-list" style="margin-top:8px;">
-            <div class="course-meta-item" id="cm-item-convocatoria-status"></div>
-            <div class="course-meta-item" id="cm-item-operacion-status"></div>
-          </div>
         </div>
       </div>
 
@@ -1684,6 +1685,9 @@ const db = firebase.firestore();
         lastListaFinalUpload: data.lastListaFinalUpload || null,
         archived: !!data.archived,
         capturaManual: data.capturaManual === true,
+        convocatoriaStatus: data.convocatoriaStatus || "En progreso",
+        operacionStatus: data.operacionStatus || "En progreso",
+        ligaPlataforma: data.ligaPlataforma || "",
         moodleCurso: data.moodleCurso || null,
         moodleGrupo: data.moodleGrupo || "",
         npsFecha: (data.nps && data.nps.fecha) || null,
@@ -2210,19 +2214,108 @@ const db = firebase.firestore();
     panel.appendChild(box);
   }
 
-  // Reutiliza dashStatusBadge (definido más abajo) para que el estatus se
-  // pueda ver y cambiar tanto en el encabezado del curso como en el
-  // dashboard, sin duplicar la lógica de guardado.
+  // Convocatoria, operación y liga de plataforma se fijan SOLO en la pantalla
+  // inicial (lista de cursos del cliente). Aquí, el dashboard y el reporte
+  // mensual solo se leen.
   function renderCourseHeadStatusBadges(){
-    const convBox = document.getElementById("cm-item-convocatoria-status");
-    convBox.innerHTML = "";
-    convBox.appendChild(document.createTextNode("Convocatoria: "));
-    convBox.appendChild(dashStatusBadge("convocatoriaStatus", app.meta.convocatoriaStatus || "En progreso", renderCourseHeadStatusBadges));
+    [["cm-item-convocatoria-status", "Convocatoria: ", "convocatoriaStatus"], ["cm-item-operacion-status", "Operación: ", "operacionStatus"]].forEach(([id, texto, campo]) => {
+      const box = document.getElementById(id);
+      box.innerHTML = "";
+      box.appendChild(document.createTextNode(texto));
+      box.appendChild(dashStatusTag(app.meta[campo] || "En progreso"));
+    });
+    const box = document.getElementById("cm-item-liga");
+    box.innerHTML = "";
+    box.appendChild(document.createTextNode("Liga de plataforma:"));
+    const liga = normalizarLiga(app.meta.ligaPlataforma) || "";
+    if(liga) botonesLiga(box, liga);
+    else box.appendChild(el("span", {class:"muted"}, [document.createTextNode("sin registrar")]));
+  }
 
-    const opBox = document.getElementById("cm-item-operacion-status");
-    opBox.innerHTML = "";
-    opBox.appendChild(document.createTextNode("Operación: "));
-    opBox.appendChild(dashStatusBadge("operacionStatus", app.meta.operacionStatus || "En progreso", renderCourseHeadStatusBadges));
+  // Acepta solo direcciones web; si no trae http(s) se le antepone https://.
+  function normalizarLiga(texto){
+    const t = String(texto || "").trim();
+    if(!t) return "";
+    try{
+      const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : "https://" + t);
+      return (u.protocol === "http:" || u.protocol === "https:") && u.hostname.includes(".") ? u.href : null;
+    }catch(e){ return null; }
+  }
+  function botonesLiga(box, liga){
+    box.appendChild(el("a", {href: liga, target: "_blank", rel: "noopener noreferrer", title: liga, style: "font-weight:600;"}, [document.createTextNode("Abrir plataforma")]));
+    const copiar = el("button", {type:"button", class:"btn-rename-course"}, [document.createTextNode("copiar")]);
+    copiar.addEventListener("click", () => navigator.clipboard.writeText(liga)
+      .then(() => { copiar.textContent = "copiada"; })
+      .catch(() => prompt("Copia la liga:", liga)));
+    box.appendChild(copiar);
+  }
+
+  // ---------- pantalla inicial: estatus y liga de cada curso ----------
+  async function guardarDatosCurso(c, datos){
+    try{
+      await courseDoc(c.slug).set(datos, {merge: true});
+      Object.assign(c, datos);
+      renderClienteResumen();
+    }catch(err){
+      console.error("No se pudo guardar:", err);
+      alert("No se pudo guardar: " + (err && err.message ? err.message : err));
+      renderClienteResumen();
+    }
+  }
+  function pintarEstatusCursos(box, cli){
+    const cursos = app.coursesIndex.filter(c => {
+      if(c.archived || clienteDe(c) !== app.selectedCliente) return false;
+      if(app.selectedAnio == null) return true;
+      const anio = c.anio || inferAnioLegacy(c.slug, c.displayName);
+      return app.selectedAnio === SIN_ANIO ? !anio : anio === app.selectedAnio;
+    }).sort((a, b) => a.displayName.localeCompare(b.displayName));
+    if(!cursos.length) return;
+    const titulo = cli.label + " — convocatoria, operación y liga de plataforma" + (app.selectedAnio && app.selectedAnio !== SIN_ANIO ? " (" + app.selectedAnio + ")" : "");
+    box.appendChild(el("div", {style:"margin:18px 0 6px;font-weight:700;font-size:16px;"}, [document.createTextNode(titulo)]));
+    const tabla = el("table", {style:"border-collapse:collapse;width:100%;"});
+    const hr = el("tr");
+    ["Curso", "Convocatoria", "Operación", "Liga de plataforma"].forEach(t => hr.appendChild(el("th", {style:"text-align:left;padding:6px 10px;background:var(--teal);color:#fff;font-size:12.5px;"}, [document.createTextNode(t)])));
+    const thead = el("thead"); thead.appendChild(hr); tabla.appendChild(thead);
+    const tbody = el("tbody");
+    const celda = hijo => { const td = el("td", {style:"padding:6px 10px;border-bottom:1px solid var(--line-soft);font-size:13.5px;"}); if(hijo) td.appendChild(hijo); return td; };
+    const estatus = (c, campo) => {
+      const actual = c[campo] || "En progreso";
+      const color = dashStatusColors(actual);
+      const boton = el("button", {type:"button", title:"Clic para cambiar", style:"font-size:12px;font-weight:600;padding:6px 12px;border:none;border-radius:100px;cursor:pointer;background:" + color.bg + ";color:" + color.fg}, [document.createTextNode(actual)]);
+      boton.addEventListener("click", () => {
+        boton.disabled = true;
+        const datos = {[campo]: actual === "Finalizada" ? "En progreso" : "Finalizada"};
+        if(campo === "convocatoriaStatus") datos.convocatoriaFijada = true;
+        guardarDatosCurso(c, datos);
+      });
+      return boton;
+    };
+    cursos.forEach(c => {
+      const tr = el("tr");
+      const abrir = el("button", {type:"button", class:"btn-rename-course", title:"Abrir el curso"}, [document.createTextNode(c.displayName)]);
+      abrir.addEventListener("click", () => loadCourse(c.slug));
+      tr.appendChild(celda(abrir));
+      tr.appendChild(celda(estatus(c, "convocatoriaStatus")));
+      tr.appendChild(celda(estatus(c, "operacionStatus")));
+      const caja = el("div", {style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;"});
+      const liga = normalizarLiga(c.ligaPlataforma) || "";
+      if(liga) botonesLiga(caja, liga);
+      const editar = el("button", {type:"button", class:"btn-rename-course"}, [document.createTextNode(liga ? "✎ editar" : "+ agregar")]);
+      editar.addEventListener("click", () => {
+        const escrito = prompt("Liga de la plataforma de \"" + c.displayName + "\" (déjala vacía para quitarla):", c.ligaPlataforma || "");
+        if(escrito === null) return;
+        const nueva = normalizarLiga(escrito);
+        if(nueva === null){ alert("Esa liga no es una dirección web válida. Ejemplo: https://campus.ejemplo.com/curso"); return; }
+        guardarDatosCurso(c, {ligaPlataforma: nueva});
+      });
+      caja.appendChild(editar);
+      tr.appendChild(celda(caja));
+      tbody.appendChild(tr);
+    });
+    tabla.appendChild(tbody);
+    const wrap = el("div", {style:"overflow:auto;"});
+    wrap.appendChild(tabla);
+    box.appendChild(wrap);
   }
 
   function renderClienteTabs(){
@@ -2353,11 +2446,19 @@ const db = firebase.firestore();
   function renderClienteResumen(){
     const box = document.getElementById("cliente-resumen");
     if(!box) return;
-    if(app.slug){ box.classList.add("hidden"); return; }
+    box.innerHTML = "";
     const cli = CLIENTES.find(c => c.id === app.selectedCliente);
+    if(app.slug || !cli){ box.classList.add("hidden"); return; }
+    const totales = document.createElement("div");
+    box.appendChild(totales);
+    renderTotalesCliente(totales, cli);
+    pintarEstatusCursos(box, cli);
+    box.classList.toggle("hidden", !box.querySelector("table"));
+  }
+  function renderTotalesCliente(box, cli){
     const anio = new Date().getFullYear();
     const r = resumenCliente(app.selectedCliente, anio);
-    if(!cli || !r.cursos.length){ box.classList.add("hidden"); return; }
+    if(!r.cursos.length) return;
     const metas = METAS_CLIENTE[app.selectedCliente] || null;
     const f1 = x => (Math.round(x * 10) / 10).toLocaleString("es-MX");
     const signo = x => (x >= 0 ? "+" : "") + x;
@@ -2391,7 +2492,6 @@ const db = firebase.firestore();
       '<div style="overflow:auto;"><table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Curso</th><th ' + thr + '>Inscritos</th><th ' + thr + '>Terminaron (≥80%)</th><th ' + thr + '>Tasa de término</th><th ' + thr + '>NPS</th></tr></thead><tbody>' + filas +
       '<tr><td ' + tot + '>Total global</td><td ' + totr + '>' + r.insc.toLocaleString("es-MX") + '</td><td ' + totr + '>' + r.fin.toLocaleString("es-MX") + '</td><td ' + totr + '>' + f1(r.tasa) + '%</td><td ' + totr + '>' + (r.npsScore === null ? "—" : signo(r.npsScore)) + '</td></tr></tbody></table></div>' +
       '<div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">Tasa de término = personas con 80% o más de avance entre inscritos. El NPS global junta las respuestas de todos los cursos de ' + anio + '.</div>';
-    box.classList.remove("hidden");
   }
 
   function renderCourseTabs(){
@@ -5445,27 +5545,10 @@ const db = firebase.firestore();
       : { bg:"#e6ecff", fg:"#3d4fd8" };
   }
 
-  function dashStatusBadge(field, currentStatus, onChange){
-    const c = dashStatusColors(currentStatus);
-    const badge = el("button", {type:"button", style:
-      "font-size:12px;font-weight:600;padding:6px 12px;border:none;border-radius:100px;cursor:pointer;" +
-      "background:" + c.bg + ";color:" + c.fg
-    }, [document.createTextNode(currentStatus)]);
-    badge.addEventListener("click", async () => {
-      const next = currentStatus === "Finalizada" ? "En progreso" : "Finalizada";
-      badge.disabled = true;
-      try{
-        await courseDoc(app.slug).set({[field]: next}, {merge:true});
-        app.meta[field] = next;
-        renderDashboard(app.meta.stats);
-        if(onChange) onChange();
-      }catch(err){
-        console.error("No se pudo guardar el estatus:", err);
-        alert("No se pudo guardar: " + (err && err.message ? err.message : err));
-        badge.disabled = false;
-      }
-    });
-    return badge;
+  // En el dashboard los estatus solo se muestran.
+  function dashStatusTag(status){
+    const c = dashStatusColors(status);
+    return el("span", {title: "Se cambia en la pantalla del curso", style: "font-size:12px;font-weight:600;padding:6px 12px;border-radius:100px;background:" + c.bg + ";color:" + c.fg}, [document.createTextNode(status)]);
   }
 
   function dashCohortLine(meta){
@@ -5741,7 +5824,7 @@ const db = firebase.firestore();
     const convCard = el("div", {style:"background:#ffffff;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(14,14,85,0.06)"});
     const convHead = el("div", {style:"display:flex;align-items:center;justify-content:space-between"});
     convHead.appendChild(el("div", {style:"font-family:'Clash Display',sans-serif;font-weight:600;font-size:14px"}, [document.createTextNode("Convocatoria")]));
-    convHead.appendChild(dashStatusBadge("convocatoriaStatus", meta.convocatoriaStatus || "En progreso", renderCourseHeadStatusBadges));
+    convHead.appendChild(dashStatusTag(meta.convocatoriaStatus || "En progreso"));
     convCard.appendChild(convHead);
     const convRow = el("div", {style:"display:flex;gap:12px"});
     if(esAlianza){
@@ -5773,7 +5856,7 @@ const db = firebase.firestore();
     const platCard = el("div", {style:"background:#ffffff;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(14,14,85,0.06)"});
     const platHead = el("div", {style:"display:flex;align-items:center;justify-content:space-between"});
     platHead.appendChild(el("div", {style:"font-family:'Clash Display',sans-serif;font-weight:600;font-size:14px"}, [document.createTextNode("Plataforma")]));
-    platHead.appendChild(dashStatusBadge("operacionStatus", meta.operacionStatus || "En progreso", renderCourseHeadStatusBadges));
+    platHead.appendChild(dashStatusTag(meta.operacionStatus || "En progreso"));
     platCard.appendChild(platHead);
     const platRow = el("div", {style:"display:flex;gap:14px;align-items:center"});
     const totalPlatBox = el("div", {style:"display:flex;flex-direction:column;gap:6px;width:84px;flex-shrink:0"});
@@ -5948,7 +6031,7 @@ const db = firebase.firestore();
 })();
 </script>
 <script>
-document.getElementById("btn-open-reporte").addEventListener("click", function(){ ReporteUI.abrir(); });
+document.getElementById("btn-open-reporte").addEventListener("click", function(){ let cliente = ""; try{ cliente = localStorage.getItem("uclx-cliente") || ""; }catch(e){} ReporteUI.abrir(cliente); });
 </script>
 </body>
 </html>
