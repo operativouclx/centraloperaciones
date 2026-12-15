@@ -1,4 +1,4 @@
-/* Texto del correo mensual para Santander. */
+/* Texto del correo mensual para el cliente. */
 (function(root, factory){
   if(typeof module === "object" && module.exports) module.exports = factory(require("./metricas.js"));
   else root.ReporteCorreo = factory(root.ReporteMetricas);
@@ -12,7 +12,7 @@
   // cursos: [{nombre, convocatoria, m, prev, nps, usaNps}] (ya ordenados)
   function construirCorreo(o){
     const fmt = n => Number(n).toLocaleString("en-US");
-    const asunto = "Reporte mensual de cursos Santander Open Academy, corte al " + o.corteLargo;
+    const asunto = "Reporte mensual de cursos " + (o.cliente || "Santander Open Academy") + ", corte al " + o.corteLargo;
     const lineas = o.cursos.map(c => {
       const finalizada = c.convocatoria === "FINALIZADA";
       let t = "- " + c.nombre + ": " + fmt(finalizada ? c.m.beca : c.m.insc) + (finalizada ? " becas" : " inscritos") +

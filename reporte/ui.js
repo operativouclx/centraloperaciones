@@ -7,6 +7,15 @@
   const FONT_URL = () => abs("assets/inter-latin.woff2");
   const norm = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
+  // ---- Clientes: misma lógica para todos, cambia el logo ----
+  // El logo de cada cliente es un archivo en assets/reporte (svg o png). Si no
+  // existe todavía, la página muestra el nombre. UCLX ya lleva su propio logo.
+  const CLIENTES = {
+    soa: {nombre: "Santander Open Academy", corto: "Santander", logos: ["santander-open-academy.svg"], alto: 19},
+    santander: {nombre: "Santander", corto: "Santander", logos: ["cliente-santander.svg", "cliente-santander.png"], alto: 26},
+    alianza: {nombre: "UCLX", corto: "UCLX", logos: [], alto: 26}
+  };
+
   // ---- Cursos que hoy entran al reporte (valores por defecto) ----
   const hasTok = (n, t) => new RegExp("(^| )" + t + "( |$)").test(n);
   const nv = t => n => n.includes("violencia") && !n.includes("add on") && hasTok(n, t);
@@ -45,7 +54,10 @@
       usuario: () => firebase.auth().currentUser || {},
       async listCursos(){
         const s = await cursos().get();
-        return s.docs.map(d => { const x = d.data() || {}; return {slug: d.id, displayName: x.displayName || d.id, archived: !!x.archived, nps: x.nps || null}; });
+        return s.docs.map(d => { const x = d.data() || {}; return {slug: d.id, displayName: x.displayName || d.id, archived: !!x.archived, nps: x.nps || null,
+          cliente: x.cliente || (String(x.displayName || "").trim().toLowerCase() === "salud financiera" ? "santander" : "soa"),
+          capturaManual: !!x.capturaManual,
+          convocatoriaStatus: x.convocatoriaStatus || "En progreso", convocatoriaFijada: !!x.convocatoriaFijada}; });
       },
       async getConfigs(){
         const s = await db.collection("config_reporte").get();
@@ -86,15 +98,23 @@
   }
 
   // ---- estado ----
-  const S = {store: null, cursos: [], cfgs: {}, cierres: [], masters: {}, nps: {}, nppend: {}, avisos: {}, logos: {}, corte: "", abierto: false, cfgAbierta: null, correo: null, pdfs: false, hist: null};
+  const S = {store: null, cursos: [], cfgs: {}, cierres: [], masters: {}, nps: {}, nppend: {}, avisos: {}, logos: {}, corte: "", abierto: false, cfgAbierta: null, correo: null, pdfs: false, hist: null, cliente: "soa"};
   let host = null;
 
+  const clienteDe = c => c.cliente || "soa";
   function cfgDe(c){
-    const def = DEFAULTS.find(d => d.match(norm(c.slug + " " + c.displayName)) && !c.archived);
-    const base = def ? Object.assign({}, def, {incluir: true}) : {nombre: c.displayName, hoja: c.displayName, logo: "", logo_alto: 48, grupo_pdf: "", orden: 99, convocatoria: "EN PROGRESO", usa_nps: true, incluir: false};
+    // La lista por defecto es la de Santander Open Academy; en los demás
+    // clientes entran todos sus cursos activos (menos los de captura manual).
+    const def = clienteDe(c) === "soa" && DEFAULTS.find(d => d.match(norm(c.slug + " " + c.displayName)) && !c.archived);
+    const base = def ? Object.assign({}, def, {incluir: true}) : {nombre: c.displayName, hoja: c.displayName, logo: "", logo_alto: 48, grupo_pdf: "", orden: 99, convocatoria: "EN PROGRESO", usa_nps: true,
+      incluir: clienteDe(c) !== "soa" && !c.archived && !c.capturaManual};
     delete base.match; delete base.clave;
     const cfg = Object.assign({no_retroceso: true, inscritos_fijos: null, becas_fijas: null}, base, S.cfgs[c.slug] || {});
     cfg.clave = def ? def.clave : null;
+    // La convocatoria se fija solo en la pantalla del curso. Se guarda la que
+    // tenía el reporte para avisar si todavía no se ha confirmado allá.
+    cfg.convocatoria_anterior = cfg.convocatoria;
+    cfg.convocatoria = c.convocatoriaStatus === "Finalizada" ? "FINALIZADA" : "EN PROGRESO";
     // Todas las generaciones de No+Violencia salen juntas en un PDF, como
     // VocaAcción, aunque se llamen distinto (G5, VI…) o se hayan guardado sin grupo.
     if(!cfg.grupo_pdf){
@@ -103,7 +123,7 @@
     }
     return cfg;
   }
-  const incluidos = () => S.cursos.map(c => ({c, cfg: cfgDe(c)})).filter(x => x.cfg.incluir).sort((a, b) => (a.cfg.orden - b.cfg.orden) || a.cfg.nombre.localeCompare(b.cfg.nombre));
+  const incluidos = () => S.cursos.filter(c => clienteDe(c) === S.cliente).map(c => ({c, cfg: cfgDe(c)})).filter(x => x.cfg.incluir).sort((a, b) => (a.cfg.orden - b.cfg.orden) || a.cfg.nombre.localeCompare(b.cfg.nombre));
   const periodo = () => M.periodoDe(S.corte);
 
   function npsActual(c){
@@ -127,6 +147,8 @@
   // Avisos: cada uno se acepta por separado.
   function avisosDe(x, k){
     const l = [];
+    if(!x.c.convocatoriaFijada && x.cfg.convocatoria_anterior !== x.cfg.convocatoria)
+      l.push({id: "conv", texto: "Convocatoria: el curso dice " + x.cfg.convocatoria + " y el reporte la tenía " + x.cfg.convocatoria_anterior + ". Fíjala en la pantalla del curso."});
     if(x.cfg.usa_nps && !k.nps) l.push({id: "nps", texto: "NPS pendiente: la tarjeta saldrá vacía («Sin respuestas cargadas»)."});
     if(k.fresc.vieja) l.push({id: "fresco", texto: k.fresc.ultima ? "Datos de plataforma del " + M.fechaCorteCorta(k.fresc.ultima.toISOString().slice(0, 10)) + ", " + k.fresc.dias + " días antes del corte." : "No hay fecha de última actualización de plataforma."});
     if(S.nppend[x.c.slug] && S.nppend[x.c.slug].avisos.length) S.nppend[x.c.slug].avisos.forEach((t, i) => l.push({id: "npsval" + i, texto: "NPS: " + t}));
@@ -179,9 +201,25 @@
     return S.logos[cfg.logo];
   }
 
+  // Primer logo del cliente que exista en assets/reporte ("" si ninguno).
+  async function logoCliente(){
+    const clave = "cliente:" + S.cliente;
+    if(S.logos[clave] === undefined){
+      let src = "";
+      for(const archivo of CLIENTES[S.cliente].logos){
+        const url = abs("assets/reporte/" + archivo);
+        if(await new Promise(ok => { const img = new Image(); img.onload = () => ok(true); img.onerror = () => ok(false); img.src = url; })){ src = url; break; }
+      }
+      S.logos[clave] = src;
+    }
+    return S.logos[clave];
+  }
+
   async function datosPagina(x, k){
+    const cli = CLIENTES[S.cliente], logoCli = await logoCliente();
     return {nombre: x.cfg.nombre, corte: M.fechaCorteCorta(S.corte), convocatoria: x.cfg.convocatoria, m: k.m, prev: k.prev, nps: k.nps, usaNps: x.cfg.usa_nps,
-      logoSrc: await logoDe(x.cfg), logoAlto: x.cfg.logo_alto, uclxSrc: abs("assets/reporte/uclx.svg"), santSrc: abs("assets/reporte/santander-open-academy.svg")};
+      logoSrc: await logoDe(x.cfg), logoAlto: x.cfg.logo_alto, uclxSrc: abs("assets/reporte/uclx.svg"), clienteSrc: logoCli, clienteAlto: cli.alto,
+      clienteNombre: !logoCli && S.cliente !== "alianza" ? cli.nombre : "", clienteCorto: cli.corto};
   }
   const paginaDe = async x => D.pagina(await datosPagina(x, calcular(x)));
 
@@ -314,13 +352,14 @@
   async function render(){
     if(!host) return;
     const xs = incluidos(), bloq = bloqueado();
-    const fuera = S.cursos.map(c => ({c, cfg: cfgDe(c)})).filter(x => !x.cfg.incluir && !x.c.archived);
+    const fuera = S.cursos.filter(c => clienteDe(c) === S.cliente).map(c => ({c, cfg: cfgDe(c)})).filter(x => !x.cfg.incluir && !x.c.archived);
     let h = '<div class="rm-wrap"><div class="rm-top"><h1>Reporte mensual</h1>' + btn("cerrar-pantalla", "&larr; Volver a la central") + "</div>";
+    h += '<div class="rm-bar"><label>Cliente <select id="rm-cliente" class="input-text">' + Object.keys(CLIENTES).map(k => '<option value="' + k + '"' + (k === S.cliente ? " selected" : "") + ">" + esc(CLIENTES[k].nombre) + "</option>").join("") + "</select></label></div>";
     h += '<div class="rm-bar"><label>Fecha de corte <input type="date" id="rm-corte" class="input-text" value="' + esc(S.corte) + '"></label>' +
       '<span class="rm-info">Se compara contra el cierre anterior de cada curso. Mes actual: ' + esc(periodo()) + ". Cierres guardados: " + (S.cierres.map(c => c.id).sort().join(", ") || "ninguno") + ".</span></div>";
     h += '<div class="rm-bar">' + btn("pdfs", "Descargar PDFs", bloq ? "disabled" : "", "btn-primary") + btn("xlsx", "Descargar base completa", bloq ? "disabled" : "", "btn-primary") +
       btn("correo", "Copiar correo", bloq ? "disabled" : "", "btn-primary") + btn("cerrar-mes", "Cerrar mes", bloq ? "disabled" : "") +
-      (S.cierres.some(c => !c.manual) ? "" : btn("sembrar", "Sembrar cierre 2026-10")) + (bloq ? '<span class="rm-warn">' + esc(bloq) + "</span>" : '<span class="rm-ok">Todo listo para descargar.</span>') + "</div>";
+      (S.cliente !== "soa" || S.cierres.some(c => !c.manual) ? "" : btn("sembrar", "Sembrar cierre 2026-10")) + (bloq ? '<span class="rm-warn">' + esc(bloq) + "</span>" : '<span class="rm-ok">Todo listo para descargar.</span>') + "</div>";
     if(S.pdfs) h += await htmlPdfs();
     if(S.correo) h += htmlCorreo();
     for(const x of xs) h += await htmlCurso(x);
@@ -343,7 +382,7 @@
     let h = '<div class="rm-card"><h3>' + esc(x.cfg.nombre) + ' <span style="font-size:12px;color:var(--ink-soft)">(' + esc(x.c.displayName) + ")</span></h3>";
     if(!k) return h + '<div class="rm-row">' + btn("cargar", "Calcular este curso", 'data-slug="' + esc(slug) + '"', "btn-primary") + "</div></div>";
     h += '<div class="rm-row"><b>Datos de plataforma:</b> ' + (k.fresc.ultima ? "actualizados el " + esc(M.fechaCorteCorta(k.fresc.ultima.toISOString().slice(0, 10))) : "sin fecha") + "</div>";
-    h += '<div class="rm-row"><b>Convocatoria:</b> <select data-conv="' + esc(slug) + '" class="input-text" style="width:auto"><option' + (x.cfg.convocatoria === "EN PROGRESO" ? " selected" : "") + '>EN PROGRESO</option><option' + (x.cfg.convocatoria === "FINALIZADA" ? " selected" : "") + ">FINALIZADA</option></select>" +
+    h += '<div class="rm-row"><b>Convocatoria:</b> ' + esc(x.cfg.convocatoria) + ' <span style="font-size:12px;color:var(--ink-soft)">(se cambia en la pantalla del curso)</span>' +
       (x.cfg.usa_nps ? " &nbsp; <b>NPS:</b> " + (k.nps ? "cargado (" + M.npsTotal(k.nps) + " respuestas" + (k.nps.archivo ? ", " + esc(k.nps.archivo) : "") + ")" : '<span style="color:var(--rust)">pendiente</span>') +
         ' <input type="file" accept=".xlsx,.csv" data-nps="' + esc(slug) + '">' : " &nbsp; Sin NPS") + "</div>";
     const pend = S.nppend[slug];
@@ -423,7 +462,7 @@
     return h + "</div>";
   }
   function htmlCorreo(){
-    return '<div class="rm-card"><h3>Correo para Santander</h3><div class="rm-row"><label>Destinatario <input id="rm-dest" class="input-text" value="' + esc(S.correo.destinatario) + '"></label>' + btn("correo-regen", "Regenerar texto") + "</div>" +
+    return '<div class="rm-card"><h3>Correo para ' + esc(CLIENTES[S.cliente].nombre) + '</h3><div class="rm-row"><label>Destinatario <input id="rm-dest" class="input-text" value="' + esc(S.correo.destinatario) + '"></label>' + btn("correo-regen", "Regenerar texto") + "</div>" +
       '<div class="rm-row" style="flex-direction:column;align-items:stretch"><input id="rm-asunto" class="input-text" value="' + esc(S.correo.asunto) + '"><textarea id="rm-cuerpo" class="input-text">' + esc(S.correo.cuerpo) + "</textarea></div>" +
       '<div class="rm-row">' + btn("correo-copiar", "Copiar correo", "", "btn-primary") + '<span id="rm-copiado" class="rm-ok"></span></div></div>';
   }
@@ -431,7 +470,7 @@
   function generarCorreo(dest){
     const u = S.store.usuario();
     const cursos = incluidos().map(x => { const k = calcular(x); return {nombre: x.cfg.nombre, convocatoria: x.cfg.convocatoria, m: k.m, prev: k.prev, nps: k.nps, usaNps: x.cfg.usa_nps}; });
-    const r = C.construirCorreo({destinatario: dest, firma: u.displayName || u.email || "", corteLargo: M.fechaCorteLarga(S.corte), cursos});
+    const r = C.construirCorreo({cliente: CLIENTES[S.cliente].nombre, destinatario: dest, firma: u.displayName || u.email || "", corteLargo: M.fechaCorteLarga(S.corte), cursos});
     return Object.assign({destinatario: dest}, r);
   }
 
@@ -455,7 +494,7 @@
 
   async function cerrarMes(){
     const xs = incluidos(), per = periodo();
-    if(S.cierres.some(c => c.id === per) && !confirm("Ya existe un cierre " + per + ". ¿Reemplazarlo?")) return;
+    if(S.cierres.some(c => c.id === per && xs.some(x => c.cursos && c.cursos[x.c.slug])) && !confirm("Ya existe un cierre " + per + " de estos cursos. ¿Reemplazarlo?")) return;
     if(!confirm("Cerrar el mes " + per + " con corte al " + M.fechaCorteLarga(S.corte) + " para " + xs.length + " cursos?")) return;
     const por = {};
     xs.forEach(x => {
@@ -516,7 +555,7 @@
         const g = grupos()[Number(b.dataset.i)], pags = await paginasDeGrupo(g);
         act === "pdf" ? await P.imprimir(pags, tituloPdf(g), FONT_URL()) : await P.descargaRapida(pags, tituloPdf(g), FONT_URL());
       }
-      else if(act === "xlsx") await descargarXlsx(incluidos(), "Base completa UCLX - " + mesArchivo() + ".xlsx");
+      else if(act === "xlsx") await descargarXlsx(incluidos(), "Base completa " + CLIENTES[S.cliente].nombre + " - " + mesArchivo() + ".xlsx");
       else if(act === "correo"){ S.correo = generarCorreo(S.correo ? S.correo.destinatario : ""); render(); }
       else if(act === "correo-regen"){ S.correo = generarCorreo(host.querySelector("#rm-dest").value); render(); }
       else if(act === "correo-copiar"){
@@ -531,11 +570,15 @@
   async function onChange(e){
     const t = e.target;
     try{
-      if(t.id === "rm-corte"){ S.corte = t.value; try{ localStorage.setItem("rm-corte", S.corte); }catch(_){ } S.avisos = {}; render(); }
+      if(t.id === "rm-cliente"){
+        S.cliente = t.value; S.correo = null; S.pdfs = false; S.cfgAbierta = null; S.hist = null;
+        await render();
+        for(const x of incluidos()){ if(!S.masters[x.c.slug]){ S.masters[x.c.slug] = await S.store.getMaster(x.c.slug); await render(); } }
+      }
+      else if(t.id === "rm-corte"){ S.corte = t.value; try{ localStorage.setItem("rm-corte", S.corte); }catch(_){ } S.avisos = {}; render(); }
       else if(t.dataset.aviso){ const [s, id] = t.dataset.aviso.split("|"); (S.avisos[s] = S.avisos[s] || {})[id] = t.checked; render(); }
       else if(t.id === "rm-hist-mes"){ S.hist.mes = t.value; S.hist.borrador = {}; render(); }
       else if(t.dataset.hist){ S.hist.borrador[t.dataset.hist] = t.value; }
-      else if(t.dataset.conv){ const s = t.dataset.conv; await S.store.saveConfig(s, {convocatoria: t.value}); S.cfgs[s] = Object.assign(S.cfgs[s] || {}, {convocatoria: t.value}); render(); }
       else if(t.dataset.nps && t.files[0]){
         const x = incluidos().find(y => y.c.slug === t.dataset.nps);
         try{ S.nppend[x.c.slug] = await procesarNps(x, t.files[0]); }catch(err){ alert(err.message); }
@@ -544,7 +587,8 @@
     }catch(err){ console.error(err); alert("No se pudo completar: " + err.message); }
   }
 
-  async function abrir(){
+  async function abrir(cliente){
+    if(cliente && CLIENTES[cliente] && cliente !== S.cliente){ S.cliente = cliente; S.correo = null; S.pdfs = false; S.cfgAbierta = null; S.hist = null; }
     montar();
     host.classList.remove("hidden"); document.body.style.overflow = "hidden";
     host.innerHTML = '<div class="rm-wrap"><p>Cargando cursos, configuración y cierres…</p></div>';

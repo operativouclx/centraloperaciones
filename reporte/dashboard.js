@@ -1,6 +1,7 @@
 /* Dashboard de una página por curso (1240 x 958 px lógicos). Porte de
    page() del generador de referencia: mismas medidas y colores.
-   Entrada: {nombre, corte, convocatoria, m, prev, nps, usaNps, logoSrc, uclxSrc, santSrc}
+   Entrada: {nombre, corte, convocatoria, m, prev, nps, usaNps, logoSrc, uclxSrc, clienteSrc,
+   clienteNombre (texto si no hay logo), clienteCorto (para «Terminación …»)}
    m / prev: métricas {insc,beca,plat,falta,act,inact,b1..b4,fin}; prev puede ser null.
    nps: {promotores,pasivos,detractores} o null. */
 (function(root, factory){
@@ -65,6 +66,14 @@
       '<div style="display:flex;justify-content:space-between;font-size:12px;color:#585279;margin-top:10px;font-weight:600;"><span>' + dot("#6b46f0") + "Promotores " + Math.round(pp) + "%</span><span>" + dot("#cfc9ee") + "Pasivos " + Math.round(ps) + "%</span><span>" + dot("#e0566f") + "Detractores " + Math.round(pd) + "%</span></div></div></div>";
   }
 
+  // Logo del cliente junto al de UCLX; si no hay archivo, su nombre.
+  function marcaCliente(d){
+    if(!d.clienteSrc && !d.clienteNombre) return "";
+    const raya = '<div style="width:1px;height:26px;background:#d8d3ef;"></div>';
+    return raya + (d.clienteSrc ? '<img src="' + esc(d.clienteSrc) + '" style="height:' + (d.clienteAlto || 19) + 'px;width:auto;max-width:220px;object-fit:contain;">'
+      : '<div style="font-weight:700;font-size:16px;color:#1a1454;white-space:nowrap;">' + esc(d.clienteNombre) + "</div>");
+  }
+
   function pagina(d){
     const m = d.m, pv = d.prev || null;
     const g = k => (pv && pv[k] !== undefined) ? pv[k] : null;
@@ -91,7 +100,7 @@
       '<div style="display:flex;align-items:center;gap:22px;padding-bottom:22px;border-bottom:1px solid #e2ddf2;">' + logoHtml +
       '<div style="flex-shrink:0;white-space:nowrap;"><div style="font-weight:800;font-size:26px;color:#1a1454;letter-spacing:-0.2px;">' + esc(d.nombre) + "</div>" +
       '<div style="font-size:13px;color:#8a85a2;margin-top:3px;font-weight:600;letter-spacing:0.5px;">Corte al ' + esc(d.corte) + "</div></div>" +
-      '<div style="flex:1;"></div><img src="' + esc(d.uclxSrc) + '" style="height:26px;width:auto;"><div style="width:1px;height:26px;background:#d8d3ef;"></div><img src="' + esc(d.santSrc) + '" style="height:19px;width:auto;"></div>' +
+      '<div style="flex:1;"></div><img src="' + esc(d.uclxSrc) + '" style="height:26px;width:auto;">' + marcaCliente(d) + "</div>" +
 
       '<div style="display:flex;gap:22px;">' +
       '<div style="flex:1;background:#fff;border-radius:18px;padding:26px 28px;' + SHADOW + '">' +
@@ -118,7 +127,7 @@
 
       '<div style="display:flex;gap:22px;">' +
       '<div style="flex:1;background:#181150;border-radius:18px;padding:24px 26px;display:flex;justify-content:space-between;align-items:center;color:#fff;box-shadow:0 4px 16px rgba(24,17,80,0.25);">' +
-      '<div><div style="font-size:14px;opacity:0.8;font-weight:500;">Terminación Santander</div><div style="font-size:14px;opacity:0.8;margin-bottom:14px;font-weight:500;">vs. Becas asignadas</div><div style="display:flex;align-items:center;gap:10px;"><div style="font-weight:800;font-size:42px;letter-spacing:-1px;">' + ts + "%</div>" + chipTermino(ts, pts) + "</div>" +
+      '<div><div style="font-size:14px;opacity:0.8;font-weight:500;">Terminación ' + esc(d.clienteCorto || "Santander") + '</div><div style="font-size:14px;opacity:0.8;margin-bottom:14px;font-weight:500;">vs. Becas asignadas</div><div style="display:flex;align-items:center;gap:10px;"><div style="font-weight:800;font-size:42px;letter-spacing:-1px;">' + ts + "%</div>" + chipTermino(ts, pts) + "</div>" +
       '<div style="font-size:13px;opacity:0.65;margin-top:8px;font-weight:500;">' + fmt(m.fin) + " de " + fmt(m.beca) + " becas</div></div>" +
       '<div style="position:relative;width:62px;height:62px;flex-shrink:0;">' + ring(ts, 62, 9, "#ffffff", "#3c3577") + "</div></div>" +
       '<div style="flex:1;background:linear-gradient(135deg,#8b7bf0,#6a5ce0);border-radius:18px;padding:24px 26px;display:flex;justify-content:space-between;align-items:center;color:#fff;box-shadow:0 4px 16px rgba(107,90,224,0.3);">' +
