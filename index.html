@@ -22,7 +22,7 @@
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
 <script src="envios/reglas.js?v=3"></script>
-<script src="envios/ui.js?v=4"></script>
+<script src="envios/ui.js?v=5"></script>
 
 <style>
   :root{
@@ -874,7 +874,7 @@ const db = firebase.firestore();
   function sanitizeDocId(s){
     return String(s).replace(/\//g, "_").slice(0, 400) || "sin-clave";
   }
-  function todayISO(){ return new Date().toISOString().slice(0,10); }
+  function todayISO(){ const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
   function nowISO(){ return new Date().toISOString(); }
   function fmtDate(iso){
     if(!iso) return "—";
