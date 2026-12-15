@@ -16,6 +16,64 @@
     return b;
   }
 
+
+  // ---- Enviados: lo que la central anotó + estadísticas de Brevo (si el puente está publicado) ----
+  let cacheBrevo = null;
+  function codigoDeNombre(n){ const m = /\b(C\d+|E\d+|Q\d*|M\d+)\b/.exec(n || ""); return m ? m[1] : ""; }
+  function pct(a, b){ return b ? (Math.round(a * 1000 / b) / 10).toLocaleString("es-MX") + " %" : "—"; }
+
+  function panelEnviados(d){
+    const caja = el("div", {style: "margin-top:24px;"});
+    // Lo anotado en la central: un renglón por correo y fecha.
+    const regs = {};
+    d.master.forEach(p => (p.envios || []).forEach(e => {
+      const k = e.c + "|" + e.f;
+      regs[k] = regs[k] || {c: e.c, f: e.f, n: 0};
+      regs[k].n++;
+    }));
+    const filas = Object.values(regs).sort((a, b) => (b.f + b.c).localeCompare(a.f + a.c));
+    const brevo = cacheBrevo || [];
+    function deBrevo(r){
+      return brevo.find(b => codigoDeNombre(b.nombre) === r.c && String(b.fecha || "").slice(0, 10) === r.f);
+    }
+    const tabla = el("div", {});
+    function dibujar(){
+      tabla.innerHTML = "";
+      if(!filas.length){ tabla.appendChild(el("p", {class: "muted"}, "Aún no hay correos marcados como enviados.")); return; }
+      const hay = !!cacheBrevo;
+      tabla.appendChild(el("div", {class: "table-scroll"}, el("table", {}, [
+        el("thead", {}, el("tr", {}, ["Fecha", "Correo", "En la central", "Entregados en Brevo", "Aperturas", "Clics", "Bajas"].map(t => el("th", {}, t)))),
+        el("tbody", {}, filas.map(r => {
+          const b = deBrevo(r);
+          const nom = R.CORREOS[r.c] || r.c;
+          const cel = [r.f, r.c + " · " + nom, String(r.n)];
+          if(b) cel.push(String(b.entregados), b.aperturas + " (" + pct(b.aperturas, b.entregados) + ")", b.clics + " (" + pct(b.clics, b.entregados) + ")", String(b.bajas));
+          else cel.push(hay ? "No encontrado" : "—", "—", "—", "—");
+          return el("tr", {}, cel.map(v => el("td", {}, v)));
+        }))
+      ])));
+      if(cacheBrevo) tabla.appendChild(el("p", {class: "muted"}, "Aperturas y clics son de personas distintas. Brevo cuenta aperturas por imagen: algunos correos ya abiertos no aparecen y otras aperturas las genera el filtro de Apple."));
+    }
+    const estado = el("span", {class: "muted", style: "margin-left:8px;"}, "");
+    const bAct = boton("Actualizar desde Brevo", async () => {
+      if(!URL_PUENTE){ alert("Falta publicar el Apps Script y pegar su URL en envios/ui.js."); return; }
+      bAct.disabled = true; estado.textContent = "Consultando Brevo...";
+      try{
+        const r = await fetch(URL_PUENTE, {method: "POST", body: JSON.stringify({idToken: await d.idToken(), accion: "campanias"})});
+        const j = await r.json();
+        if(!j.ok) throw new Error(j.error);
+        cacheBrevo = j.campanias;
+        estado.textContent = "Actualizado " + new Date().toLocaleTimeString("es-MX", {hour: "2-digit", minute: "2-digit"});
+        dibujar();
+      }catch(err){ estado.textContent = ""; alert("No se pudo consultar Brevo: " + err.message); }
+      bAct.disabled = false;
+    }, "btn-primary");
+    caja.appendChild(el("div", {class: "table-toolbar"}, [el("strong", {}, "Enviados"), bAct, estado]));
+    caja.appendChild(tabla);
+    dibujar();
+    return caja;
+  }
+
   // Pinta los correos de hoy.
   function pintar(cont, d){
     const hoy = d.hoy();
@@ -23,7 +81,7 @@
     const codigos = Object.keys(R.CORREOS).filter(c => grupos[c]);
     cont.innerHTML = "";
     cont.appendChild(el("p", {class: "muted"}, "Lo que toca hoy según las reglas. Nada se envía a participantes desde aquí."));
-    if(!codigos.length){ cont.appendChild(el("p", {}, "Hoy no toca ningún correo.")); return 0; }
+    if(!codigos.length){ cont.appendChild(el("p", {}, "Hoy no toca ningún correo.")); cont.appendChild(panelEnviados(d)); return 0; }
     const barra = el("div", {class: "quick-filters", style: "margin-bottom:12px;"});
     const detalle = el("div", {});
     function elegir(c){
@@ -61,6 +119,7 @@
     cont.appendChild(barra);
     cont.appendChild(detalle);
     elegir(grupos[cont.dataset.elegido] ? cont.dataset.elegido : codigos[0]);
+    cont.appendChild(panelEnviados(d));
     return codigos.reduce((n, c) => n + grupos[c].length, 0);
   }
 

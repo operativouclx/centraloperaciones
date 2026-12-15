@@ -12,4 +12,4 @@ El historial de avance empieza a guardarse con la siguiente carga de plataforma.
 4. Pega la URL en `envios/ui.js`, en URL_PUENTE.
 
 En Brevo, crea las plantillas de prueba con los HTML de `plantillas-api` (usan params en vez de contact).
-El script solo envía a la cuenta que pulsa el botón.
+El script envía pruebas solo a la cuenta que pulsa el botón y, con la acción campanias, lee las estadísticas de las campañas enviadas (solo lectura).
