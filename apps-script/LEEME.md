@@ -2,7 +2,7 @@
 
 ## 1. Subir a la central (GitHub > Add file > Upload files)
 Sube el contenido del zip respetando las carpetas. Reemplaza `index.html`.
-Con eso ya funcionan: el botón "Brevo", el CSV por correo y "Marcar enviados".
+Con eso ya funcionan: el botón "Ver Brevo", el CSV por correo y "Marcar enviados".
 El historial de avance empieza a guardarse con la siguiente carga de plataforma.
 
 ## 2. Publicar el puente (para las pruebas)
