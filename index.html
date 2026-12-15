@@ -21,6 +21,8 @@
 <script src="reporte/export-xlsx.js"></script>
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
+<script src="envios/reglas.js"></script>
+<script src="envios/ui.js"></script>
 
 <style>
   :root{
@@ -472,6 +474,7 @@
             <button class="btn btn-ghost btn-small" data-vista="madre" type="button">Ver tabla madre</button>
             <button class="btn btn-ghost btn-small" data-vista="nps" type="button">Ver NPS</button>
             <button class="btn btn-ghost btn-small" id="btn-open-ux" type="button" title="Recorrido del participante de este programa">Ver UX del participante</button>
+            <button class="btn btn-ghost btn-small" id="btn-open-envios" type="button" title="Qué correo le toca hoy a cada participante">Correos del participante</button>
             <button class="btn btn-ghost btn-small" data-vista="historial" type="button">Historial de cargas</button>
           </div>
           <div class="save-status" id="save-status"></div>
@@ -3752,7 +3755,11 @@ const db = firebase.firestore();
     const conPlataforma = (rec, s, porNombre) => {
       const ex = extrasPlataforma(std, s);
       if(porNombre) ex["Correo en plataforma"] = s.emailRaw;
-      const r = Object.assign({}, rec, {plataformaExtra: ex, estado: "En plataforma", progreso: s.avance || 0, ultimaActualizacionPlataforma: today});
+      const avance = s.avance || 0;
+      const r = Object.assign({}, rec, {plataformaExtra: ex, estado: "En plataforma", progreso: avance, ultimaActualizacionPlataforma: today});
+      // Desde cuándo está en ese avance y cuándo apareció en plataforma: lo usan los correos.
+      if(rec.estado !== "En plataforma") r.altaPlataforma = today;
+      if(!rec.avanceDesde || rec.progreso !== avance) r.avanceDesde = today;
       // Se recuerda el correo que usa en la plataforma para la próxima carga.
       if(porNombre) r.correoPlataforma = s.emailRaw;
       if(s.entidad && !r.entidad) r.entidad = s.entidad;
@@ -4461,6 +4468,44 @@ const db = firebase.firestore();
     }
     const marco = el("iframe", {src: "./" + archivo, title: "UX del participante — " + familia, style: "width:100%;height:75vh;border:1px solid var(--line);border-radius:8px;background:#fff;"});
     body.appendChild(marco);
+  });
+
+  // ---------- correos del participante ----------
+  document.getElementById("btn-open-envios").addEventListener("click", () => {
+    if(!app.slug || !app.meta) return;
+    if(!app.masterReady){ alert("Espera a que termine de cargar el historial del curso."); return; }
+    const familia = app.meta.familia || inferFamiliaLegacy(app.slug, app.meta.displayName) || app.meta.displayName || "";
+    if(!squash(familia).startsWith("miprepa")){ alert("Por ahora los correos están definidos solo para Mi Prepa."); return; }
+    EnviosUI.abrir({
+      curso: app.meta.displayName || app.slug,
+      master: app.master,
+      hoy: todayISO,
+      idToken: () => auth.currentUser.getIdToken(),
+      descargar(codigo, lista){
+        const lineas = ["EMAIL,NOMBRE,USUARIO,CONTRASENA"];
+        lista.forEach(r => {
+          const email = String(emailDe(r)).trim().toLowerCase();
+          const np = nameParts(r);
+          const nombre = [np.nombres, np.apellidos].map(x => (x || "").trim()).filter(Boolean).join(" ");
+          lineas.push([email, nombre, email, r.password || app.meta.passwordInicial || ""].map(csvCelda).join(","));
+        });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(["\uFEFF" + lineas.join("\r\n") + "\r\n"], {type: "text/csv;charset=utf-8"}));
+        a.download = "correo-" + codigo + "-" + app.slug + "-" + todayISO() + ".csv";
+        document.body.appendChild(a); a.click(); a.remove();
+      },
+      async marcar(codigo, lista, fecha){
+        const slug = app.slug;
+        for(const chunk of chunkArray(lista, 400)){
+          const batch = db.batch();
+          chunk.forEach(r => batch.set(masterColl(slug).doc(sanitizeDocId(r._key)),
+            {envios: firebase.firestore.FieldValue.arrayUnion({c: codigo, f: fecha})}, {merge: true}));
+          await batch.commit();
+          chunk.forEach(r => { r.envios = (r.envios || []).concat({c: codigo, f: fecha}); });
+        }
+        await addLogRemote(slug, {date: nowISO(), tipo: "Correo", archivo: "", resumen: codigo + " enviado a " + lista.length + " persona(s)", por: quien()});
+      }
+    });
   });
 
   // ---------- Lista final (cursos históricos) ----------
