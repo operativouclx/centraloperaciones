@@ -21,8 +21,9 @@
     const av = p.progreso || 0;
 
     // Momentos especiales: una sola vez.
-    if(av >= 100) return ya("C7") ? null : "C7";
+    // Quien llega a 80% o más recibe primero la oferta del examen (también quien ya terminó); la encuesta va después.
     if(av >= 80 && !ya("E2")) return "E2";
+    if(av >= 100) return ya("C7") ? null : "C7";
     if(av >= 10 && av <= 15 && !ya("E1")) return "E1";
 
     const nuevo = p.altaPlataforma && dias(p.altaPlataforma, hoy) <= 7;
