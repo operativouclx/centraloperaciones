@@ -14,9 +14,9 @@ test("primer correo según avance", () => {
   assert.strictEqual(toca({}), "C3");
   assert.strictEqual(toca({progreso: 5}), "C4");
   assert.strictEqual(toca({progreso: 50}), "C5");
-  assert.strictEqual(toca({progreso: 100}), "E2");
-  assert.strictEqual(correoQueToca(p({progreso: 100, envios: [{c: "E2", f: "2026-12-14"}]}), "2026-12-20"), "C7");
-  assert.strictEqual(correoQueToca(p({progreso: 100, envios: [{c: "E2", f: "2026-12-14"}]}), "2026-12-15"), null);
+  assert.strictEqual(toca({progreso: 100}), "E3");
+  assert.strictEqual(correoQueToca(p({progreso: 100, envios: [{c: "E3", f: "2026-12-14"}]}), "2026-12-20"), "C7");
+  assert.strictEqual(correoQueToca(p({progreso: 100, envios: [{c: "E3", f: "2026-12-14"}]}), "2026-12-15"), null);
 });
 test("especiales de Mi Prepa", () => {
   assert.strictEqual(toca({progreso: 10}), "E1");

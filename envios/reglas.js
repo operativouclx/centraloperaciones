@@ -5,7 +5,7 @@
 })(typeof self !== "undefined" ? self : this, function(){
   const CORREOS = {
     C1: "Bienvenida y accesos", C2: "Reenvío de acceso", C3: "Primera tarea (0%)",
-    C4: "Arranque", C5: "A la mitad", E1: "Antes de Matemáticas", E2: "Examen Ceneval",
+    C4: "Arranque", C5: "A la mitad", E1: "Antes de Matemáticas", E2: "Examen Ceneval", E3: "Examen Ceneval (egresados)",
     C7: "Felicitación y encuesta", Q: "Quincenal", M1: "Mensual 1", M2: "Mensual 2", M3: "Mensual 3"
   };
   const dias = (desde, hoy) => desde ? Math.floor((Date.parse(hoy) - Date.parse(desde)) / 86400000) : null;
@@ -21,9 +21,12 @@
     const av = p.progreso || 0;
 
     // Momentos especiales: una sola vez.
-    // Quien llega a 80% o más recibe primero la oferta del examen (también quien ya terminó); la encuesta va después.
+    // Oferta del examen Ceneval antes de la encuesta: E2 al llegar a 80%; E3 (distinto) a quien ya terminó y no recibió E2.
+    if(av >= 100){
+      if(!ya("E2") && !ya("E3")) return "E3";
+      return ya("C7") ? null : "C7";
+    }
     if(av >= 80 && !ya("E2")) return "E2";
-    if(av >= 100) return ya("C7") ? null : "C7";
     if(av >= 10 && av <= 15 && !ya("E1")) return "E1";
 
     const nuevo = p.altaPlataforma && dias(p.altaPlataforma, hoy) <= 7;
