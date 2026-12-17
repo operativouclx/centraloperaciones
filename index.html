@@ -1634,25 +1634,15 @@ const db = firebase.firestore();
     const p4 = master.filter(r => (r.progreso||0) >= 80).length;
     return {total, alta, p0, p1, p2, p3, p4};
   }
-  // tasaSantander (se muestra como "Tasa de término sobre inscritos") se
-  // calcula sobre el total de inscritos del curso — ver getInscritosTotalFor.
-  // Si no hay ese dato, se usa el total de la tabla madre. tasaIniciados
-  // siempre es sobre quienes iniciaron (progreso >= 1%).
-  function computeTasas(stats, santanderTotal){
+  // Regla de operación: la tasa de término siempre es sobre quienes
+  // iniciaron (progreso >= 1%): terminaron (80% o más) / iniciaron.
+  function computeTasas(stats){
     stats = stats || {};
-    const total = stats.total || 0;
-    const p0 = stats.p0 || 0;
-    const p4 = stats.p4 || 0;
-    const denomSantander = (typeof santanderTotal === "number" && santanderTotal > 0) ? santanderTotal : total;
-    const iniciaron = total - p0;
-    const tasaSantander = denomSantander ? (p4 / denomSantander * 100) : 0;
-    const tasaIniciados = iniciaron > 0 ? (p4 / iniciaron * 100) : 0;
-    return {
-      tasaSantander: Math.round(tasaSantander * 10) / 10,
-      tasaIniciados: Math.round(tasaIniciados * 10) / 10
-    };
+    const iniciaron = (stats.total || 0) - (stats.p0 || 0);
+    const tasaIniciados = iniciaron > 0 ? ((stats.p4 || 0) / iniciaron * 100) : 0;
+    return {tasaIniciados: Math.round(tasaIniciados * 10) / 10};
   }
-  // Denominador de la "Tasa de término sobre inscritos" — el total de
+  // Denominador de los inscritos (ya no de la tasa de término) — el total de
   // INSCRITOS (no asignados), para que signifique lo mismo en todos los
   // cursos: activo = todas las filas del archivo de Santander; histórico =
   // Inscritos capturado a mano; Salud Financiera = Total Santander;
@@ -1730,7 +1720,6 @@ const db = firebase.firestore();
         await ref.set({
           capturedAt: nowISO(),
           stats: statsBeforeUpdate || emptyStats(),
-          tasaSantander: tasas.tasaSantander,
           tasaIniciados: tasas.tasaIniciados
         });
       }
@@ -2046,6 +2035,11 @@ const db = firebase.firestore();
   function resumenNps(n){
     return n && n.total ? {score: n.score, total: n.total, promotores: n.promotores || 0, pasivos: n.pasivos || 0, detractores: n.detractores || 0} : null;
   }
+  // Quienes iniciaron = progreso mayor a 0 (base de la tasa de término).
+  function iniciaronCurso(c){
+    const st = c.stats || {};
+    return Math.max((st.total || 0) - (st.p0 || 0), 0);
+  }
   function inscritosCurso(c){
     if(typeof c.inscritos === "number" && c.inscritos > 0) return c.inscritos;
     return (c.stats && c.stats.total) || 0;
@@ -2126,7 +2120,7 @@ const db = firebase.firestore();
 
   // NPS y tasa de término del grupo familiar completo (todas sus ediciones
   // de ese año), junto a la meta. La tasa es: terminaron (80% o más) entre
-  // inscritos, sumando todas las ediciones. El NPS junta las respuestas de
+  // quienes iniciaron, sumando todas las ediciones. El NPS junta las respuestas de
   // todas las ediciones que ya lo tienen.
   function renderFamiliaKpis(panel, cliente, anio, familia){
     const grupo = cursosDelGrupo(familia, cliente, anio).slice().sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -2169,7 +2163,7 @@ const db = firebase.firestore();
     // ---- Tasa de término del grupo ----
     let terminaron = 0, inscritos = 0;
     const lineasTasa = grupo.map(c => {
-      const t = (c.stats && c.stats.p4) || 0, i = inscritosCurso(c);
+      const t = (c.stats && c.stats.p4) || 0, i = iniciaronCurso(c);
       terminaron += t; inscritos += i;
       return [c.displayName, t + " / " + i + " (" + (i ? Math.round(t / i * 1000) / 10 : 0) + "%)", c.slug === app.slug];
     });
@@ -2178,7 +2172,7 @@ const db = firebase.firestore();
       "Tasa de término " + etiqueta,
       tasa + "%",
       "var(--teal-dark)",
-      terminaron + " terminaron (80%+) de " + inscritos + " inscritos",
+      terminaron + " terminaron (80%+) de " + inscritos + " que iniciaron",
       lineasTasa
     ));
   }
@@ -2447,7 +2441,7 @@ const db = firebase.firestore();
   // ---------- Totales por cliente (cuando no hay un curso abierto) ----------
   // Suma los cursos no archivados del cliente del año actual. Las
   // metas solo existen para Santander Open Academy. Tasa de término = misma
-  // definición que el dashboard del curso: 80% o más de avance sobre inscritos.
+  // definición que el dashboard del curso: 80% o más de avance sobre quienes iniciaron.
   const METAS_CLIENTE = {soa: {inscritos: 17200, tasa: 30, nps: 85}};
   function escH(s){ return String(s === null || s === undefined ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
   function resumenCliente(clienteId, anio){
@@ -2455,13 +2449,13 @@ const db = firebase.firestore();
       .filter(c => !c.archived && clienteDe(c) === clienteId && (c.anio || inferAnioLegacy(c.slug, c.displayName)) === anio)
       .sort((a, b) => a.displayName.localeCompare(b.displayName))
       .map(c => {
-        const insc = inscritosCurso(c), fin = (c.stats && c.stats.p4) || 0;
-        return {nombre: c.displayName, insc, fin, tasa: insc ? fin / insc * 100 : 0, nps: c.nps};
+        const insc = inscritosCurso(c), ini = iniciaronCurso(c), fin = (c.stats && c.stats.p4) || 0;
+        return {nombre: c.displayName, insc, ini, fin, tasa: ini ? fin / ini * 100 : 0, nps: c.nps};
       });
-    const insc = cursos.reduce((a, c) => a + c.insc, 0), fin = cursos.reduce((a, c) => a + c.fin, 0);
+    const insc = cursos.reduce((a, c) => a + c.insc, 0), ini = cursos.reduce((a, c) => a + c.ini, 0), fin = cursos.reduce((a, c) => a + c.fin, 0);
     const n = cursos.reduce((a, c) => { const q = c.nps; return q ? {p: a.p + q.promotores, s: a.s + q.pasivos, d: a.d + q.detractores} : a; }, {p: 0, s: 0, d: 0});
     const resp = n.p + n.s + n.d;
-    return {cursos, insc, fin, tasa: insc ? fin / insc * 100 : 0, npsScore: resp ? Math.round((n.p - n.d) / resp * 100) : null, npsResp: resp};
+    return {cursos, insc, ini, fin, tasa: ini ? fin / ini * 100 : 0, npsScore: resp ? Math.round((n.p - n.d) / resp * 100) : null, npsResp: resp};
   }
   function renderClienteResumen(){
     const box = document.getElementById("cliente-resumen");
@@ -2504,14 +2498,14 @@ const db = firebase.firestore();
     }
     const th = 'style="text-align:left;padding:6px 10px;background:var(--teal);color:#fff;font-size:12.5px;"', thr = 'style="text-align:right;padding:6px 10px;background:var(--teal);color:#fff;font-size:12.5px;"';
     const td = 'style="padding:6px 10px;border-bottom:1px solid var(--line-soft);font-size:13.5px;"', tdr = 'style="padding:6px 10px;border-bottom:1px solid var(--line-soft);font-size:13.5px;text-align:right;"';
-    const filas = r.cursos.map(c => '<tr><td ' + td + '>' + escH(c.nombre) + '</td><td ' + tdr + '>' + c.insc.toLocaleString("es-MX") + '</td><td ' + tdr + '>' + c.fin.toLocaleString("es-MX") +
+    const filas = r.cursos.map(c => '<tr><td ' + td + '>' + escH(c.nombre) + '</td><td ' + tdr + '>' + c.insc.toLocaleString("es-MX") + '</td><td ' + tdr + '>' + c.ini.toLocaleString("es-MX") + '</td><td ' + tdr + '>' + c.fin.toLocaleString("es-MX") +
       '</td><td ' + tdr + '>' + f1(c.tasa) + '%</td><td ' + tdr + '>' + (c.nps && c.nps.total ? signo(c.nps.score) + ' <span style="color:var(--ink-soft);font-size:12px;">(' + c.nps.total.toLocaleString("es-MX") + ' resp.)</span>' : '—') + '</td></tr>').join("");
     const tot = 'style="padding:7px 10px;font-weight:700;background:var(--teal-bg);font-size:13.5px;"', totr = 'style="padding:7px 10px;font-weight:700;background:var(--teal-bg);font-size:13.5px;text-align:right;"';
     box.innerHTML = '<div style="margin:14px 0 6px;font-weight:700;font-size:16px;">' + escH(cli.label) + ' — totales ' + anio + '</div>' +
       '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;">' + tarjetas + '</div>' +
-      '<div style="overflow:auto;"><table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Curso</th><th ' + thr + '>Inscritos</th><th ' + thr + '>Terminaron (≥80%)</th><th ' + thr + '>Tasa de término</th><th ' + thr + '>NPS</th></tr></thead><tbody>' + filas +
-      '<tr><td ' + tot + '>Total global</td><td ' + totr + '>' + r.insc.toLocaleString("es-MX") + '</td><td ' + totr + '>' + r.fin.toLocaleString("es-MX") + '</td><td ' + totr + '>' + f1(r.tasa) + '%</td><td ' + totr + '>' + (r.npsScore === null ? "—" : signo(r.npsScore)) + '</td></tr></tbody></table></div>' +
-      '<div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">Tasa de término = personas con 80% o más de avance entre inscritos. El NPS global junta las respuestas de todos los cursos de ' + anio + '.</div>';
+      '<div style="overflow:auto;"><table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Curso</th><th ' + thr + '>Inscritos</th><th ' + thr + '>Iniciaron</th><th ' + thr + '>Terminaron (≥80%)</th><th ' + thr + '>Tasa de término</th><th ' + thr + '>NPS</th></tr></thead><tbody>' + filas +
+      '<tr><td ' + tot + '>Total global</td><td ' + totr + '>' + r.insc.toLocaleString("es-MX") + '</td><td ' + totr + '>' + r.ini.toLocaleString("es-MX") + '</td><td ' + totr + '>' + r.fin.toLocaleString("es-MX") + '</td><td ' + totr + '>' + f1(r.tasa) + '%</td><td ' + totr + '>' + (r.npsScore === null ? "—" : signo(r.npsScore)) + '</td></tr></tbody></table></div>' +
+      '<div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">Tasa de término = personas con 80% o más de avance entre quienes iniciaron. El NPS global junta las respuestas de todos los cursos de ' + anio + '.</div>';
   }
 
   function renderCourseTabs(){
@@ -5597,10 +5591,9 @@ const db = firebase.firestore();
   // ---------- resumen de progreso del curso (tasa de término y tendencia semanal) ----------
   function computeDeltas(stats, baseline, santanderTotal){
     const tasas = computeTasas(stats, santanderTotal);
-    if(!baseline) return {tasas, deltaSantander:null, deltaIniciados:null};
-    const deltaSantander = Math.round((tasas.tasaSantander - baseline.tasaSantander) * 10) / 10;
+    if(!baseline) return {tasas, deltaIniciados:null};
     const deltaIniciados = Math.round((tasas.tasaIniciados - baseline.tasaIniciados) * 10) / 10;
-    return {tasas, deltaSantander, deltaIniciados};
+    return {tasas, deltaIniciados};
   }
 
   function fiDeltaParts(delta){
@@ -5856,16 +5849,11 @@ const db = firebase.firestore();
     zoneAv.appendChild(el("div", {class:"fi-hr"}));
 
     const terminaron = stats.p4 || 0;
-    const inscritosDenom = esHistorico
-      ? ((typeof opts.santanderInscritos === "number" && opts.santanderInscritos > 0) ? opts.santanderInscritos : stats.total)
-      : (opts.esAlianza ? stats.total : (snap && snap.totalFilas ? snap.totalFilas : stats.total));
     const operativaDenom = Math.max(stats.total - stats.p0, 0);
 
     const bottomRow = el("div", {class:"fi-bottom-row"});
-    bottomRow.appendChild(fiTasaBlock("Tasa de término sobre inscritos", deltas.tasas.tasaSantander, deltas.deltaSantander,
-      terminaron + " de " + inscritosDenom + " inscritos"));
-    bottomRow.appendChild(fiTasaBlock("Tasa de término Operativa", deltas.tasas.tasaIniciados, deltas.deltaIniciados,
-      terminaron + " de " + operativaDenom));
+    bottomRow.appendChild(fiTasaBlock("Tasa de término", deltas.tasas.tasaIniciados, deltas.deltaIniciados,
+      terminaron + " de " + operativaDenom + " que iniciaron"));
     bottomRow.appendChild(el("div", {class:"fi-compare-date"}, [
       document.createTextNode(opts.baselineDate ? "vs. semana del " + fmtDate(opts.baselineDate) : "sin comparación previa")
     ]));
@@ -6122,8 +6110,6 @@ const db = firebase.firestore();
     const pctP2Act = Math.round((p2/activosBase)*100);
     const pctP3Act = Math.round((p3/activosBase)*100);
 
-    const inscritosDenom = esAlianza ? enPlataforma : (inscritos || stats.total);
-    const tasaVsInscritos = inscritosDenom ? Math.round((terminaron/inscritosDenom)*100) : 0;
     const tasaVsIniciaron = iniciaron ? Math.round((terminaron/iniciaron)*100) : 0;
 
     const wrap = el("div", {id:"dash-export-root", style:
@@ -6256,10 +6242,9 @@ const db = firebase.firestore();
       }
     }
 
-    // ---- tasas de terminación ----
+    // ---- tasa de término (sobre quienes iniciaron) ----
     const bottomGrid = el("div", {style:"display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px"});
-    bottomGrid.appendChild(dashTasaCard(["Tasa de término sobre inscritos", "vs. Total inscritos"], tasaVsInscritos, terminaron + " de " + inscritosDenom + " inscritos", "#0e0e55"));
-    bottomGrid.appendChild(dashTasaCard(["Tasa de terminación Operativa", "vs. Activos plataforma"], tasaVsIniciaron, terminaron + " de " + activos + " activos", null, "linear-gradient(135deg,#5c57d8,#6884fd)"));
+    bottomGrid.appendChild(dashTasaCard(["Tasa de término", "vs. quienes iniciaron"], tasaVsIniciaron, terminaron + " de " + activos + " que iniciaron", null, "linear-gradient(135deg,#5c57d8,#6884fd)"));
     wrap.appendChild(bottomGrid);
 
     root.appendChild(wrap);

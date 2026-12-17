@@ -62,7 +62,7 @@ test("septiembre vs octubre de Matemáticamente", () => {
   assert.strictEqual(M.chipConteo(o.insc, sep.insc, "up").texto, "316 pers. · 14.5%");
   assert.strictEqual(M.chipConteo(o.insc, sep.insc, "up").tipo, "verde");
   assert.strictEqual(M.chipConteo(o.b4, sep.b4, "neutral"), null);
-  const r = M.tasaSantander(o), pr = M.tasaSantander(sep);
+  const r = M.tasaTermino(o), pr = M.tasaTermino(sep);
   const t = M.chipTasa(o.fin, sep.fin, r, pr);
   assert.strictEqual(t.texto, "35 pers. · +1 pp");
 });

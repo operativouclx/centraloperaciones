@@ -1,7 +1,7 @@
 /* Dashboard de una página por curso (1240 x 958 px lógicos). Porte de
    page() del generador de referencia: mismas medidas y colores.
    Entrada: {nombre, corte, convocatoria, m, prev, nps, usaNps, logoSrc, uclxSrc, clienteSrc,
-   clienteNombre (texto si no hay logo), clienteCorto (para «Terminación …»)}
+   clienteNombre (texto si no hay logo), clienteCorto}
    m / prev: métricas {insc,beca,plat,falta,act,inact,b1..b4,fin}; prev puede ser null.
    nps: {promotores,pasivos,detractores} o null. */
 (function(root, factory){
@@ -82,11 +82,10 @@
       "font-size:12px;font-weight:700;padding:5px 14px;border-radius:20px;letter-spacing:0.3px;";
     const pa = M.pct(m.act, m.plat), pi = 100 - pa;
     const pinact = (pv && pv.plat !== null && pv.plat !== undefined && pv.act !== null && pv.act !== undefined) ? pv.plat - pv.act : null;
-    const legend = pv ? '<div style="font-size:12px;color:#8a85a2;font-weight:500;margin-top:-6px;">▲▼ Cambio contra el mes anterior: personas (pers.) y porcentaje de variación; en las tasas de terminación, personas y puntos porcentuales (pp).</div>' : "";
+    const legend = pv ? '<div style="font-size:12px;color:#8a85a2;font-weight:500;margin-top:-6px;">▲▼ Cambio contra el mes anterior: personas (pers.) y porcentaje de variación; en la tasa de término, personas y puntos porcentuales (pp).</div>' : "";
     const logoHtml = d.logoSrc ? '<img src="' + esc(d.logoSrc) + '" style="height:' + (d.logoAlto || 48) + 'px;width:auto;max-width:200px;object-fit:contain;flex-shrink:0;"><div style="width:1px;height:34px;background:#d8d3ef;flex-shrink:0;"></div>' : "";
     const falta = m.falta > 0 ? '<div style="font-size:12px;color:#8a85a2;margin-top:8px;font-weight:500;">' + m.falta + " por registrar en plataforma</div>" : "";
-    const ts = M.tasaSantander(m), to = M.tasaOperativa(m);
-    const pts = (pv && pv.fin !== null && pv.fin !== undefined && pv.beca) ? M.pct(pv.fin, pv.beca) : null;
+    const to = M.tasaTermino(m);
     const pto = (pv && pv.fin !== null && pv.fin !== undefined && pv.act) ? M.pct(pv.fin, pv.act) : null;
     const chipTermino = (r, pr) => chipHtml(M.chipTasa(m.fin, g("fin"), r, pr), true);
     const card = "background:#f4f2fb;border:1px solid #e4e0f5;border-radius:14px;padding:20px 20px;";
@@ -126,13 +125,9 @@
       "</div></div></div>" +
 
       '<div style="display:flex;gap:22px;">' +
-      '<div style="flex:1;background:#181150;border-radius:18px;padding:24px 26px;display:flex;justify-content:space-between;align-items:center;color:#fff;box-shadow:0 4px 16px rgba(24,17,80,0.25);">' +
-      '<div><div style="font-size:14px;opacity:0.8;font-weight:500;">Terminación ' + esc(d.clienteCorto || "Santander") + '</div><div style="font-size:14px;opacity:0.8;margin-bottom:14px;font-weight:500;">vs. Becas asignadas</div><div style="display:flex;align-items:center;gap:10px;"><div style="font-weight:800;font-size:42px;letter-spacing:-1px;">' + ts + "%</div>" + chipTermino(ts, pts) + "</div>" +
-      '<div style="font-size:13px;opacity:0.65;margin-top:8px;font-weight:500;">' + fmt(m.fin) + " de " + fmt(m.beca) + " becas</div></div>" +
-      '<div style="position:relative;width:62px;height:62px;flex-shrink:0;">' + ring(ts, 62, 9, "#ffffff", "#3c3577") + "</div></div>" +
       '<div style="flex:1;background:linear-gradient(135deg,#8b7bf0,#6a5ce0);border-radius:18px;padding:24px 26px;display:flex;justify-content:space-between;align-items:center;color:#fff;box-shadow:0 4px 16px rgba(107,90,224,0.3);">' +
-      '<div><div style="font-size:14px;opacity:0.85;font-weight:500;">Terminación Operativa</div><div style="font-size:14px;opacity:0.85;margin-bottom:14px;font-weight:500;">vs. Activos plataforma</div><div style="display:flex;align-items:center;gap:10px;"><div style="font-weight:800;font-size:42px;letter-spacing:-1px;">' + to + "%</div>" + chipTermino(to, pto) + "</div>" +
-      '<div style="font-size:13px;opacity:0.75;margin-top:8px;font-weight:500;">' + fmt(m.fin) + " de " + fmt(m.act) + " activos</div></div>" +
+      '<div><div style="font-size:14px;opacity:0.85;font-weight:500;">Tasa de término</div><div style="font-size:14px;opacity:0.85;margin-bottom:14px;font-weight:500;">vs. quienes iniciaron</div><div style="display:flex;align-items:center;gap:10px;"><div style="font-weight:800;font-size:42px;letter-spacing:-1px;">' + to + "%</div>" + chipTermino(to, pto) + "</div>" +
+      '<div style="font-size:13px;opacity:0.75;margin-top:8px;font-weight:500;">' + fmt(m.fin) + " de " + fmt(m.act) + " que iniciaron</div></div>" +
       '<div style="position:relative;width:62px;height:62px;flex-shrink:0;">' + ring(to, 62, 9, "#ffffff", "#9d92ee") + "</div></div>" +
       (d.usaNps ? tarjetaNps(d.nps) : "") +
       "</div>" + legend + "</div>";

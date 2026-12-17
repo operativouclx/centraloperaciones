@@ -66,8 +66,8 @@
     return {m: out, ajustes};
   }
 
-  function tasaSantander(m){ return pct(m.fin, m.beca); }
-  function tasaOperativa(m){ return pct(m.fin, m.act); }
+  // Regla de operación: la tasa de término siempre es sobre quienes iniciaron (activos en plataforma).
+  function tasaTermino(m){ return pct(m.fin, m.act); }
 
   // ---- NPS ----
   function tipoNps(cal){ return cal >= 9 ? "Promotor" : (cal >= 7 ? "Pasivo" : "Detractor"); }
@@ -194,7 +194,7 @@
   function periodoDe(iso){ return String(iso).slice(0, 7); }
 
   return {
-    pct, parseProgreso, calcularMetricas, aplicarNoRetroceso, tasaSantander, tasaOperativa,
+    pct, parseProgreso, calcularMetricas, aplicarNoRetroceso, tasaTermino,
     tipoNps, npsDesdeCalificaciones, npsScore, npsTotal, cierreAnterior, frescura,
     ultimaActualizacion, chipConteo, chipTasa, datosHistoricos, CAMPOS_HISTORICOS, fechaCorteCorta, fechaCorteLarga, mesAnio, periodoDe
   };

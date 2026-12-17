@@ -16,7 +16,7 @@
     const lineas = o.cursos.map(c => {
       const finalizada = c.convocatoria === "FINALIZADA";
       let t = "- " + c.nombre + ": " + fmt(finalizada ? c.m.beca : c.m.insc) + (finalizada ? " becas" : " inscritos") +
-        ", " + fmt(c.m.act) + " activos y " + fmt(c.m.fin) + " personas que terminaron (" + M.tasaSantander(c.m) + "% de las becas).";
+        ", " + fmt(c.m.act) + " activos y " + fmt(c.m.fin) + " personas que terminaron (" + M.tasaTermino(c.m) + "% de quienes iniciaron).";
       const score = c.usaNps ? M.npsScore(c.nps) : null;
       if(score !== null) t += " NPS " + (score >= 0 ? "+" : "") + score + ".";
       if(!c.prev) t += " " + etiquetaNueva(c.nombre);
