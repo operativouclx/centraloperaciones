@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const {correoQueToca} = require("../envios/reglas.js");
+const {correoQueToca, campanaGeneracion} = require("../envios/reglas.js");
 const hoy = "2026-12-14";
 const p = o => Object.assign({estado: "En plataforma", progreso: 0, envios: []}, o);
 const toca = o => correoQueToca(p(o), hoy);
@@ -34,4 +34,36 @@ test("seis correos sin avanzar pasan a mensual", () => {
 });
 test("quien terminó no recibe más", () => {
   assert.strictEqual(toca({progreso: 100, envios: [{c: "E2", f: "2026-09-30"}, {c: "C7", f: "2026-10-01"}]}), null);
+});
+
+const a = o => p(Object.assign({diagnostico: false, simuladores: 0, terminos: false, encuesta: false}, o));
+const tocaA = (o, h) => correoQueToca(a(o), h || hoy);
+test("Panel SOA: sin términos, bienvenida y reenvío a los 7 días", () => {
+  assert.strictEqual(tocaA({altaPlataforma: "2026-12-12"}), "C1");
+  assert.strictEqual(tocaA({envios: [{c: "C1", f: "2026-12-07"}]}), "C2");
+  assert.strictEqual(tocaA({envios: [{c: "C1", f: "2026-12-12"}]}), null);
+});
+test("Panel SOA: términos aceptados sin diagnóstico", () => {
+  assert.strictEqual(tocaA({terminos: true, envios: [{c: "C1", f: "2026-12-05"}]}), "D1");
+  assert.strictEqual(tocaA({terminos: true, diagnostico: true, progreso: 0}), "C3");
+});
+test("simulador desde 80% y terminar exige uno", () => {
+  assert.strictEqual(tocaA({terminos: true, diagnostico: true, progreso: 82}), "S1");
+  assert.strictEqual(tocaA({terminos: true, diagnostico: true, progreso: 82, envios: [{c: "S1", f: "2026-12-10"}]}), "E2");
+  assert.strictEqual(tocaA({terminos: true, diagnostico: true, progreso: 82, envios: [{c: "S1", f: "2026-12-01"}, {c: "E2", f: "2026-12-05"}]}), "S2");
+  assert.strictEqual(tocaA({terminos: true, diagnostico: true, progreso: 100, simuladores: 1}), "E3");
+});
+test("cierre: encuesta contestada no recibe C7; si no, recordatorio a los 7 días", () => {
+  const base = {terminos: true, diagnostico: true, progreso: 100, simuladores: 1};
+  assert.strictEqual(tocaA(Object.assign({encuesta: true, envios: [{c: "E3", f: "2026-12-01"}]}, base)), null);
+  assert.strictEqual(tocaA(Object.assign({envios: [{c: "E3", f: "2026-12-01"}]}, base)), "C7");
+  assert.strictEqual(tocaA(Object.assign({envios: [{c: "E3", f: "2026-12-01"}, {c: "C7", f: "2026-12-04"}]}, base)), "R7");
+});
+test("campaña de la generación actual", () => {
+  assert.strictEqual(campanaGeneracion(a({progreso: 30}), hoy), "K1");
+  assert.strictEqual(campanaGeneracion(a({progreso: 85, diagnostico: true}), hoy), "K2");
+  assert.strictEqual(campanaGeneracion(a({progreso: 100, diagnostico: true}), hoy), "K3");
+  assert.strictEqual(campanaGeneracion(a({progreso: 100, diagnostico: true, simuladores: 1}), hoy), "K4");
+  assert.strictEqual(campanaGeneracion(a({progreso: 30, envios: [{c: "K1", f: "2026-12-01"}]}), hoy), null);
+  assert.strictEqual(campanaGeneracion(p({progreso: 30}), hoy), null);
 });

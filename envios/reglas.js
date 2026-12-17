@@ -6,11 +6,15 @@
   const CORREOS = {
     C1: "Bienvenida y accesos", C2: "Reenvío de acceso", C3: "Primera tarea (0%)",
     C4: "Arranque", C5: "A la mitad", E1: "Antes de Matemáticas", E2: "Examen Ceneval", E3: "Examen Ceneval (egresados)",
-    C7: "Felicitación y encuesta", Q: "Quincenal", M1: "Mensual 1", M2: "Mensual 2", M3: "Mensual 3"
+    C7: "Felicitación y encuesta", Q: "Quincenal", M1: "Mensual 1", M2: "Mensual 2", M3: "Mensual 3",
+    D1: "Diagnóstico pendiente", S1: "Ya puedes presentar tu simulador", S2: "Te falta un simulador para terminar", R7: "Recordatorio de encuesta",
+    K1: "Generación actual: haz tu diagnóstico", K2: "Generación actual: presenta tu simulador", K3: "Generación actual: te falta un simulador", K4: "Generación actual: cuéntanos tu experiencia"
   };
   const dias = (desde, hoy) => desde ? Math.floor((Date.parse(hoy) - Date.parse(desde)) / 86400000) : null;
 
-  // p: {estado, progreso, avanceDesde, altaPlataforma, envios:[{c,f}], noEscribir}
+  // p: {estado, progreso, avanceDesde, altaPlataforma, envios:[{c,f}], noEscribir,
+  //     terminos, diagnostico, simuladores, encuesta}  (los 4 últimos vienen del admin y de Moodle;
+  //     si diagnostico es undefined no hay dato del admin y rigen las reglas anteriores)
   function correoQueToca(p, hoy){
     if(p.noEscribir || p.estado !== "En plataforma") return null;
     const envios = (p.envios || []).slice().sort((a, b) => a.f < b.f ? -1 : 1);
@@ -20,14 +24,38 @@
     if(desdeUltimo !== null && desdeUltimo < 3) return null;
     const av = p.progreso || 0;
 
+    const conAdmin = p.diagnostico !== undefined;
+    if(conAdmin){
+      const sim = p.simuladores || 0;
+      const desde = c => { const e = envios.filter(x => x.c === c).pop(); return e ? dias(e.f, hoy) : null; };
+      // Terminar = 100% de contenido y al menos un simulador. El simulador se abre al llegar a 80%.
+      if(av >= 100 && sim >= 1){
+        if(!ya("E2") && !ya("E3")) return "E3";
+        if(p.encuesta) return null;
+        if(!ya("C7")) return "C7";
+        return !ya("R7") && desde("C7") >= 7 ? "R7" : null;
+      }
+      if(av >= 80){
+        if(sim === 0 && !ya("S1")) return "S1";
+        if(!ya("E2")) return "E2";
+        if(sim === 0 && ya("S1") && !ya("S2") && desde("S1") >= 7) return "S2";
+      }
+      if(av >= 10 && av <= 15 && !ya("E1")) return "E1";
+      // Primer ingreso al Panel SOA: términos y diagnóstico.
+      if(!p.terminos){
+        if(!ultimo) return "C1";
+        if(ultimo.c === "C1" && desdeUltimo >= 7) return "C2";
+      } else if(!p.diagnostico && !ya("D1") && av < 80) return "D1";
+    }
+
     // Momentos especiales: una sola vez.
     // Oferta del examen Ceneval antes de la encuesta: E2 al llegar a 80%; E3 (distinto) a quien ya terminó y no recibió E2.
-    if(av >= 100){
+    if(av >= 100 && !conAdmin){
       if(!ya("E2") && !ya("E3")) return "E3";
       return ya("C7") ? null : "C7";
     }
-    if(av >= 80 && !ya("E2")) return "E2";
-    if(av >= 10 && av <= 15 && !ya("E1")) return "E1";
+    if(av >= 80 && !ya("E2") && !conAdmin) return "E2";
+    if(av >= 10 && av <= 15 && !ya("E1") && !conAdmin) return "E1";
 
     const nuevo = p.altaPlataforma && dias(p.altaPlataforma, hoy) <= 7;
     if(!ultimo){
@@ -49,6 +77,27 @@
     return desdeUltimo >= 15 ? "Q" : null;
   }
 
+  // Campaña única para la generación que ya está en plataforma y nunca hizo diagnóstico ni simulador.
+  // Una sola vez por persona (si ya recibió el K que le toca, no se repite) y con 3 días mínimo entre correos.
+  function campanaGeneracion(p, hoy){
+    if(p.noEscribir || p.estado !== "En plataforma" || p.diagnostico === undefined) return null;
+    const envios = p.envios || [];
+    const ya = c => envios.some(e => e.c === c);
+    const ultimo = envios.length ? envios.slice().sort((a, b) => a.f < b.f ? -1 : 1).pop() : null;
+    if(ultimo && dias(ultimo.f, hoy) < 3) return null;
+    const av = p.progreso || 0, sim = p.simuladores || 0;
+    if(av >= 100 && sim === 0) return ya("K3") ? null : "K3";
+    if(av >= 80 && sim === 0) return ya("K2") ? null : "K2";
+    if(!p.diagnostico) return ya("K1") ? null : "K1";
+    if(av >= 100 && sim >= 1 && !p.encuesta) return ya("K4") ? null : "K4";
+    return null;
+  }
+  function agruparGeneracion(personas, hoy){
+    const grupos = {};
+    personas.forEach(p => { const c = campanaGeneracion(p, hoy); if(c) (grupos[c] = grupos[c] || []).push(p); });
+    return grupos;
+  }
+
   function agrupar(personas, hoy){
     const grupos = {};
     personas.forEach(p => {
@@ -57,5 +106,5 @@
     });
     return grupos;
   }
-  return {CORREOS, correoQueToca, agrupar};
+  return {CORREOS, correoQueToca, agrupar, campanaGeneracion, agruparGeneracion};
 });
