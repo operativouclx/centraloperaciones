@@ -23,6 +23,7 @@ function doPost(e) {
     if (datos.accion === 'campanias') return responder(campanias(prop.getProperty('BREVO_API_KEY')));
     if (datos.accion === 'enviar') return responder(enviar(datos, correo, prop));
     if (datos.accion === 'plantillas') return responder(plantillas(datos, prop));
+    if (datos.accion === 'moodle') return responder(moodle(datos, correo, prop));
     const plantilla = prop.getProperty('TEMPLATE_' + datos.codigo);
     if (!plantilla) return responder({ ok: false, error: 'Falta la propiedad TEMPLATE_' + datos.codigo });
 
@@ -135,4 +136,81 @@ function plantillas(datos, prop) {
   }
   const t = brevo(prop, 'get', '/smtp/templates?limit=100&sort=desc');
   return { ok: true, plantillas: (t.templates || []).map(function (x) { return { id: x.id, nombre: x.name, asunto: x.subject, activa: x.isActive }; }) };
+}
+
+// ---------- Puente con Moodle por servicios web (REST) ----------
+const MOODLE_SITIOS = { SALUD: 'https://campus.saludfinanciera.online' };
+const MOODLE_MAX_ALTAS = 100;
+
+function moodle(datos, correo, prop) {
+  const clave = String(datos.campus || 'SALUD').toUpperCase();
+  const token = prop.getProperty('MOODLE_TOKEN_' + clave);
+  const base = prop.getProperty('MOODLE_URL_' + clave) || MOODLE_SITIOS[clave];
+  if (!token || !base) return { ok: false, error: 'Falta MOODLE_TOKEN_' + clave + ' o el sitio de ese campus' };
+  const ws = function (fn, params) { return moodleWs(base, token, fn, params); };
+
+  const cursos = ws('core_course_get_courses_by_field', { field: 'shortname', value: datos.curso }).courses || [];
+  if (!cursos.length) return { ok: false, error: 'No existe el curso con nombre corto "' + datos.curso + '"' };
+  const curso = cursos[0];
+  const grupos = ws('core_group_get_course_groups', { courseid: curso.id }) || [];
+  const grupo = datos.grupo ? grupos.filter(function (g) { return g.name === datos.grupo; })[0] : null;
+  if (datos.grupo && !grupo) {
+    return { ok: false, error: 'El grupo "' + datos.grupo + '" no existe en el curso. Grupos: ' + grupos.map(function (g) { return g.name; }).join(', ') };
+  }
+  if (datos.op === 'prueba') {
+    return { ok: true, curso: { id: curso.id, nombre: curso.fullname, corto: curso.shortname }, grupos: grupos.map(function (g) { return g.name; }) };
+  }
+  if (datos.op !== 'altas') return { ok: false, error: 'Operación desconocida' };
+
+  const gente = (datos.usuarios || []).map(function (u) {
+    return { email: String(u.email).trim().toLowerCase(), nombre: u.nombre || '-', apellido: u.apellido || '-', password: u.password };
+  });
+  if (!gente.length) return { ok: false, error: 'No llegó ningún usuario' };
+  if (gente.length > MOODLE_MAX_ALTAS) return { ok: false, error: 'Máximo ' + MOODLE_MAX_ALTAS + ' altas por corrida' };
+
+  const params = { field: 'email' };
+  gente.forEach(function (u, i) { params['values[' + i + ']'] = u.email; });
+  const existentes = {};
+  (ws('core_user_get_users_by_field', params) || []).forEach(function (u) { existentes[String(u.email).toLowerCase()] = u.id; });
+  const porCrear = gente.filter(function (u) { return !existentes[u.email]; });
+  const plan = {
+    curso: curso.shortname, grupo: grupo ? grupo.name : null, total: gente.length,
+    yaExisten: gente.length - porCrear.length, seCrearian: porCrear.map(function (u) { return u.email; })
+  };
+  if (!datos.confirmar) return { ok: true, simulacion: true, plan: plan };
+
+  const errores = [];
+  if (porCrear.length) {
+    const p = {};
+    porCrear.forEach(function (u, i) {
+      p['users[' + i + '][username]'] = u.email; p['users[' + i + '][password]'] = u.password;
+      p['users[' + i + '][firstname]'] = u.nombre; p['users[' + i + '][lastname]'] = u.apellido;
+      p['users[' + i + '][email]'] = u.email; p['users[' + i + '][auth]'] = 'manual';
+      p['users[' + i + '][lang]'] = 'es_mx';
+    });
+    try {
+      (ws('core_user_create_users', p) || []).forEach(function (u) { existentes[String(u.username).toLowerCase()] = u.id; });
+    } catch (err) { return { ok: false, error: 'No se pudieron crear usuarios: ' + err.message, plan: plan }; }
+  }
+  const ids = gente.map(function (u) { return existentes[u.email]; }).filter(Boolean);
+  const pe = {};
+  ids.forEach(function (id, i) { pe['enrolments[' + i + '][roleid]'] = 5; pe['enrolments[' + i + '][userid]'] = id; pe['enrolments[' + i + '][courseid]'] = curso.id; });
+  try { ws('enrol_manual_enrol_users', pe); } catch (err) { errores.push('Matrícula: ' + err.message); }
+  if (grupo) {
+    const pg = {};
+    ids.forEach(function (id, i) { pg['members[' + i + '][groupid]'] = grupo.id; pg['members[' + i + '][userid]'] = id; });
+    try { ws('core_group_add_group_members', pg); } catch (err) { errores.push('Grupo: ' + err.message); }
+  }
+  return { ok: !errores.length, creados: porCrear.length, matriculados: ids.length, sinId: gente.length - ids.length, errores: errores };
+}
+
+function moodleWs(base, token, fn, params) {
+  const form = { wstoken: token, wsfunction: fn, moodlewsrestformat: 'json' };
+  Object.keys(params || {}).forEach(function (k) { form[k] = params[k]; });
+  const r = UrlFetchApp.fetch(base + '/webservice/rest/server.php', { method: 'post', payload: form, muteHttpExceptions: true });
+  const t = r.getContentText();
+  let j;
+  try { j = JSON.parse(t); } catch (e) { throw new Error('Moodle no devolvió JSON (' + r.getResponseCode() + ')'); }
+  if (j && j.exception) throw new Error(j.errorcode + ': ' + j.message);
+  return j;
 }
