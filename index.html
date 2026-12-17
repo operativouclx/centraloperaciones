@@ -22,7 +22,7 @@
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
 <script src="envios/reglas.js?v=6"></script>
-<script src="envios/ui.js?v=11"></script>
+<script src="envios/ui.js?v=12"></script>
 <script src="envios/documentos.js?v=2"></script>
 
 <style>
@@ -4560,6 +4560,9 @@ const db = firebase.firestore();
       master: app.master,
       hoy: todayISO,
       idToken: () => auth.currentUser.getIdToken(),
+      // Plantilla de accesos de Brevo del curso (C1 y C2). Mi Prepa con Ceneval usa el diseño de la central.
+      plantillaAcceso: clienteDe(app.meta) === "alianza" ? 0 : ({miprepa: 17, matematicamente: 13, noviolencia: 19, saludfinanciera: 15, vocaaccion: 22}[
+        Object.keys({miprepa: 1, matematicamente: 1, noviolencia: 1, saludfinanciera: 1, vocaaccion: 1}).find(k => squash(app.meta.familia || app.meta.displayName || "").indexOf(k) === 0)] || 0),
       atributos(r){
         const email = String(emailDe(r)).trim().toLowerCase();
         const np = nameParts(r);

@@ -167,6 +167,12 @@
 
   // HTML y asunto listos para enviar: la plantilla guardada en la central manda sobre la del repositorio.
   async function correoListo(codigo, d){
+    // Bienvenida y reenvío de acceso: se usa la plantilla de accesos que ya existe en Brevo para el curso.
+    if((codigo === "C1" || codigo === "C2") && d.plantillaAcceso){
+      const r = await fetch(URL_PUENTE, {method: "POST", body: JSON.stringify({idToken: await d.idToken(), accion: "plantillas", id: d.plantillaAcceso})});
+      const j = await r.json();
+      if(j.ok && j.html) return {html: j.html, asunto: j.asunto || "", sinLiga: false};
+    }
     if(CON_ARCHIVO.indexOf(codigo) < 0) return null;
     let html = null;
     try{ const sn = await d.db.collection("plantillas_correo").doc(codigo).get(); if(sn.exists && sn.data().html) html = sn.data().html; }catch(e){}
