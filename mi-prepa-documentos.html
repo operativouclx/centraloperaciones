@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
 <title>Mi Prepa | Documentos para el registro al examen</title>
 <link rel="icon" type="image/png" href="assets/mi-prepa/isotipo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -270,19 +272,6 @@
 </head>
 <body>
 
-<div class="demo">
-  <div class="in">
-    <p><b>Prototipo de demostración.</b> Los datos son ficticios y nada se guarda en un servidor.</p>
-    <div class="acc">
-      <div class="seg" role="group" aria-label="Vista del prototipo">
-        <button type="button" data-vista="participante" aria-pressed="true">Participante</button>
-        <button type="button" data-vista="equipo" aria-pressed="false">Equipo UCLX</button>
-      </div>
-      <button type="button" class="link-btn" id="reiniciar">Reiniciar demo</button>
-    </div>
-  </div>
-</div>
-
 <header class="sitio">
   <div class="in">
     <img class="logo-full" src="assets/course-logos/mi-prepa.png" alt="Mi Prepa"><img class="logo-iso" src="assets/mi-prepa/isotipo.png" alt="Mi Prepa">
@@ -306,6 +295,10 @@
 <div id="barra-envio" class="barra-envio" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dlg"></dialog>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 
 <script>
 /* ============ DATOS BASE ============ */
@@ -334,49 +327,26 @@ const PERIODOS = [
   { id: "p2", t: "Segundo periodo 2027", examen: "Examen: junio 2027", plazo: "plazo para subir documentos: mayo 2027" },
   { id: "p3", t: "Tercer periodo 2027", examen: "Examen: octubre 2027", plazo: "plazo para subir documentos: septiembre 2027" }
 ];
-const SEDES = {
-  "Ciudad de México": ["Sede Azcapotzalco", "Sede Coyoacán", "Sede Iztapalapa"],
-  "Jalisco": ["Sede Guadalajara Centro", "Sede Zapopan"],
-  "Nuevo León": ["Sede Monterrey Centro", "Sede San Nicolás"],
-  "Puebla": ["Sede Puebla Centro"],
-  "Yucatán": ["Sede Mérida Norte"]
-};
-const KEY = "mi-prepa-documentos-demo-v1";
+const SEDES = {"Aguascalientes": [],"Baja California": [],"Baja California Sur": [],"Campeche": [],"Chiapas": [],"Chihuahua": [],"Ciudad de México": [],"Coahuila": [],"Colima": [],"Durango": [],"Estado de México": [],"Guanajuato": [],"Guerrero": [],"Hidalgo": [],"Jalisco": [],"Michoacán": [],"Morelos": [],"Nayarit": [],"Nuevo León": [],"Oaxaca": [],"Puebla": [],"Querétaro": [],"Quintana Roo": [],"San Luis Potosí": [],"Sinaloa": [],"Sonora": [],"Tabasco": [],"Tamaulipas": [],"Tlaxcala": [],"Veracruz": [],"Yucatán": [],"Zacatecas": []};
+const KEY = "mi-prepa-documentos-v1";
 const ME = "yo";
-
-const d = (st, name, size, extra) => Object.assign({ st, name, size, sample: true }, extra || {});
+const MODO_EQUIPO = /[?&]equipo\b/.test(location.search);
+const ADMIN_URL = "https://operativouclx.github.io/centraloperaciones/mi-prepa-documentos.html";
 const docsDe = (e) => Object.assign({ curp: { st: "vacio" }, identificacion: { st: "vacio" }, certificado: { st: "vacio" }, carta: { st: "vacio" } }, e || {});
+function nuevaPersona() { return { id: ME, nombre: "", apellidos: "", curp: "", nacimiento: "", correo: "", telefono: "", periodo: "", entidad: "", sede: "", req: "", consent: false, enviado: false, enviadoEn: null, docs: docsDe() }; }
+function inicial() { return { vista: MODO_EQUIPO ? "equipo" : "participante", sel: null, tab: "curp", people: MODO_EQUIPO ? [] : [nuevaPersona()], cargando: false, usuario: null }; }
 
-function inicial() {
-  return {
-    vista: "participante",
-    sel: null, tab: "curp",
-    people: [
-      { id: ME, nombre: "Valeria", apellidos: "Ortega Núñez", curp: "OENV050312MDFRXL09", nacimiento: "2005-03-12", correo: "valeria.ortega@ejemplo.mx", telefono: "5512345678",
-        periodo: "", entidad: "", sede: "", req: "", enviado: false, enviadoEn: null, docs: docsDe() },
-      { id: "a1", nombre: "Andrea", apellidos: "Salgado Ruiz", curp: "SARA990714MJCLZN04", nacimiento: "1999-07-14", correo: "andrea.salgado@ejemplo.mx", telefono: "3311223344",
-        periodo: "p1", entidad: "Jalisco", sede: "Sede Zapopan", req: "", enviado: true, enviadoEn: "Hace 2 horas",
-        docs: docsDe({ curp: d("subido", "CURP_Salgado.pdf", 410), identificacion: d("subido", "INE_Salgado.pdf", 1320, { vig: 2030 }), certificado: d("subido", "Certificado_Salgado.pdf", 2210), carta: d("subido", "Carta_Salgado.pdf", 380) }) },
-      { id: "a2", nombre: "Jorge Luis", apellidos: "Medina Prieto", curp: "MEPJ980221HNLDRR07", nacimiento: "1998-02-21", correo: "jorge.medina@ejemplo.mx", telefono: "8187654321",
-        periodo: "p1", entidad: "Nuevo León", sede: "Sede Monterrey Centro", req: "", enviado: true, enviadoEn: "Ayer",
-        docs: docsDe({ curp: d("aprobado", "CURP_Medina.pdf", 390), identificacion: d("aprobado", "INE_Medina.pdf", 1180, { vig: 2029 }),
-          certificado: d("rechazado", "Certificado_Medina.pdf", 1650, { unLado: true, motivo: "Certificado escaneado de un solo lado", nota: "Falta el reverso del certificado. Escanéalo de nuevo con ambos lados en un solo PDF." }),
-          carta: d("aprobado", "Carta_Medina.pdf", 360) }) },
-      { id: "a3", nombre: "Mariana", apellidos: "Téllez Cruz", curp: "TECM020930MPLLRR02", nacimiento: "2002-09-30", correo: "mariana.tellez@ejemplo.mx", telefono: "2223344556",
-        periodo: "p1", entidad: "Puebla", sede: "Sede Puebla Centro", req: "Silla de ruedas", enviado: true, enviadoEn: "Hace 3 días",
-        docs: docsDe({ curp: d("aprobado", "CURP_Tellez.pdf", 402), identificacion: d("aprobado", "INE_Tellez.pdf", 1250, { vig: 2031 }), certificado: d("aprobado", "Certificado_Tellez.pdf", 2480), carta: d("aprobado", "Carta_Tellez.pdf", 395) }) },
-      { id: "a4", nombre: "Roberto", apellidos: "Sánchez Gil", curp: "SAGR950105HDFNLB08", nacimiento: "1995-01-05", correo: "roberto.sanchez@ejemplo.mx", telefono: "5598761234",
-        periodo: "p1", entidad: "Ciudad de México", sede: "Sede Coyoacán", req: "", enviado: true, enviadoEn: "Hace 5 horas",
-        docs: docsDe({ curp: d("aprobado", "CURP_Sanchez.pdf", 415), identificacion: d("subido", "Credencial_Sanchez.pdf", 1410, { vig: 2022 }), certificado: d("subido", "Certificado_Sanchez.pdf", 2390), carta: d("subido", "Carta_Sanchez.pdf", 372) }) },
-      { id: "a5", nombre: "Luz María", apellidos: "Herrera Domínguez", curp: "HEDL010618MYNRMZ05", nacimiento: "2001-06-18", correo: "luz.herrera@ejemplo.mx", telefono: "9993456789",
-        periodo: "p2", entidad: "Yucatán", sede: "Sede Mérida Norte", req: "", enviado: true, enviadoEn: "Hace 4 días",
-        docs: docsDe({ curp: d("aprobado", "CURP_Herrera.pdf", 398), identificacion: d("aprobado", "INE_Herrera.pdf", 1290, { vig: 2032 }), certificado: d("aprobado", "Certificado_Herrera.pdf", 2330), carta: d("aprobado", "Carta_Herrera.pdf", 388) }) },
-      { id: "a6", nombre: "Daniel", apellidos: "Ocampo Vera", curp: "OAVD000825HDFCRN03", nacimiento: "2000-08-25", correo: "daniel.ocampo@ejemplo.mx", telefono: "5544332211",
-        periodo: "p2", entidad: "Ciudad de México", sede: "Sede Azcapotzalco", req: "", enviado: false, enviadoEn: null,
-        docs: docsDe({ curp: d("subido", "CURP_Ocampo.pdf", 405) }) }
-    ]
-  };
-}
+firebase.initializeApp({
+  apiKey: "AIzaSyCvepgubWBt2bPxcidQ78FKerUa7_9NV9Y",
+  authDomain: "base-madre-operaciones.firebaseapp.com",
+  projectId: "base-madre-operaciones",
+  storageBucket: "base-madre-operaciones.firebasestorage.app",
+  messagingSenderId: "870642700168",
+  appId: "1:870642700168:web:6206512f76a7961cd0743d"
+});
+const auth = firebase.auth(), db = firebase.firestore(), storage = firebase.storage();
+const esEquipo = u => !!u && /@uclx\.media$/i.test(u.email || "") && u.emailVerified !== false;
+const fechaTxt = ts => ts ? new Date(ts).toLocaleString("es-MX", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
 
 /* ============ ESTADO ============ */
 let S;
@@ -384,10 +354,17 @@ const archivos = {};   /* URL de archivos reales subidos en esta sesión: "perso
 const ui = { errores: {}, drag: null, rechazando: false, filtro: "todos", busca: "" };
 
 function cargar() {
-  try { const t = localStorage.getItem(KEY); if (t) return JSON.parse(t); } catch (e) {}
-  return inicial();
+  const st = inicial();
+  if (MODO_EQUIPO) return st;
+  try { const t = JSON.parse(localStorage.getItem(KEY) || "null"); if (t) Object.assign(st.people[0], t); } catch (e) {}
+  st.people[0].docs = docsDe(); st.people[0].enviado = false; st.people[0].consent = false;
+  return st;
 }
-function guardar() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function guardar() {
+  if (MODO_EQUIPO) return;
+  const p = S.people[0]; if (!p) return;
+  try { localStorage.setItem(KEY, JSON.stringify({ nombre: p.nombre, apellidos: p.apellidos, curp: p.curp, nacimiento: p.nacimiento, correo: p.correo, telefono: p.telefono, periodo: p.periodo, entidad: p.entidad, sede: p.sede, req: p.req })); } catch (e) {}
+}
 S = cargar();
 
 const yo = () => S.people.find(p => p.id === ME);
@@ -420,7 +397,7 @@ function problemas(p) {
   return e;
 }
 function listoParaEnviar(p) {
-  return !!p.periodo && Object.keys(problemas(p)).length === 0 && DOCS.every(x => p.docs[x.k].st !== "vacio");
+  return !!p.periodo && !!p.consent && Object.keys(problemas(p)).length === 0 && DOCS.every(x => p.docs[x.k].st !== "vacio");
 }
 
 /* ============ UTILIDADES UI ============ */
@@ -458,7 +435,7 @@ function renderParticipante() {
   const paso = (n, t, s, hecho, ahora) => `<li class="${hecho ? "hecho" : ahora ? "ahora" : ""}"><span class="pt">${hecho ? "✓" : n}</span><span><b>${t}</b>${s}</span></li>`;
   const hero = `
     <div class="card hero-bienvenida"><div class="hb-texto">
-      <h1>Hola, ${esc(p.nombre)}</h1>
+      <h1>Hola${p.nombre.trim() ? ", " + esc(p.nombre.trim().split(" ")[0]) : ""}</h1>
       <p class="sub">Aquí confirmas la fecha en que quieres presentar tu examen y subes tus documentos. Tu curso sigue a tu ritmo mientras tanto.</p>
       ${banner}
     </div><img class="retratos" src="assets/mi-prepa/retratos.jpg" alt="Personas que estudian con Mi Prepa" width="190" height="281"></div>
@@ -493,7 +470,7 @@ function renderParticipante() {
     <select id="f-entidad" data-campo="entidad" ${bloq ? "disabled" : ""}><option value="">Elige una entidad</option>${Object.keys(SEDES).map(e => `<option ${p.entidad === e ? "selected" : ""}>${e}</option>`).join("")}</select>
     ${ui.errores.mostrar && er.entidad ? `<span class="error">${er.entidad}</span>` : ""}</div>`;
   const selSede = `<div class="campo ${ui.errores.mostrar && er.sede ? "mal" : ""}"><label for="f-sede">Sede de aplicación</label>
-    <select id="f-sede" data-campo="sede" ${bloq || !p.entidad ? "disabled" : ""}><option value="">${p.entidad ? "Elige una sede" : "Primero elige la entidad"}</option>${(SEDES[p.entidad] || []).map(s => `<option ${p.sede === s ? "selected" : ""}>${s}</option>`).join("")}</select>
+    <input id="f-sede" data-campo="sede" type="text" value="${esc(p.sede)}" ${bloq ? "disabled" : ""} placeholder="Nombre de la sede que elegiste">
     ${ui.errores.mostrar && er.sede ? `<span class="error">${er.sede}</span>` : ""}</div>`;
 
   const c1 = `
@@ -525,12 +502,11 @@ function renderParticipante() {
     const dc = p.docs[x.k], st = dc.st, err = ui.errores[x.k];
     const puedeSubir = st === "vacio" || st === "rechazado" || (!bloq && st === "subido");
     const motivo = st === "rechazado" ? `<div class="motivo aviso err">${ICO.err}<div><b>${esc(dc.motivo || "Hay que corregirlo")}</b>${esc(dc.nota || "")}</div></div>` : "";
-    const archivo = st !== "vacio" ? `<div class="arch"><span class="pdf" aria-hidden="true">PDF</span><span>${esc(dc.name)}<small>${sizeTxt(dc.size)}${dc.sample ? " · archivo de ejemplo" : ""}</small></span></div>` : "";
+    const archivo = st !== "vacio" ? `<div class="arch"><span class="pdf" aria-hidden="true">PDF</span><span>${esc(dc.name)}<small>${dc.size ? sizeTxt(dc.size) : "Enviado"}</small></span></div>` : "";
     const zona = puedeSubir ? `
       <div class="drop ${ui.drag === x.k ? "over" : ""}" data-drop="${x.k}">
         <p>${st === "rechazado" ? "<b>Sube el documento corregido</b>" : "Arrastra tu PDF aquí"}</p>
         <label class="btn sec sm" style="cursor:pointer">${ICO.up} Elegir archivo<input class="sr" type="file" accept="application/pdf,.pdf" data-archivo="${x.k}"></label>
-        <button type="button" class="btn sec sm" data-act="ejemplo" data-doc="${x.k}">Usar archivo de ejemplo</button>
         ${err ? `<p class="err-txt" role="alert">${esc(err)}</p>` : ""}
       </div>` : "";
     const quitar = st === "subido" && !bloq ? `<button type="button" class="btn err sm" data-act="quitar" data-doc="${x.k}">Quitar</button>` : "";
@@ -549,7 +525,16 @@ function renderParticipante() {
       ${DOCS.map(filaDoc).join("")}
     </div>`;
 
-  document.getElementById("v-participante").innerHTML = `<div class="hero">${hero}</div>${c1}${c2}${c3}`;
+  const c4 = bloq ? "" : `
+    <div class="card">
+      <h2><span class="num">4</span>Tu autorización</h2>
+      <label style="display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-size:14.5px;line-height:1.5">
+        <input type="checkbox" data-consent ${p.consent ? "checked" : ""} style="margin-top:4px;width:20px;height:20px;flex:none">
+        <span>Autorizo a UCLX e Iberotech a tratar mis datos personales y mis documentos (CURP, identificación, certificado de secundaria y carta de autenticidad) para gestionar mi registro al Examen Global de ACREDITA-BACH, y a transferirlos a Ceneval únicamente para ese fin. Consulté los <a href="https://miprepa.online/terminos-y-condiciones" target="_blank" rel="noopener">Términos y condiciones y el Aviso de Privacidad</a>.</span>
+      </label>
+      ${ui.errores.mostrar && !p.consent ? `<span class="error" role="alert" style="display:block;margin-top:8px">Marca la casilla para poder enviar.</span>` : ""}
+    </div>`;
+  document.getElementById("v-participante").innerHTML = `<div class="hero">${hero}</div>${c1}${c2}${c3}${c4}`;
   renderBarraEnvio();
 }
 
@@ -561,7 +546,7 @@ function renderBarraEnvio() {
   if (!p.enviado) {
     const ok = listoParaEnviar(p);
     el.innerHTML = `<div class="in"><p><b>${subidos} de 4</b> documentos${p.periodo ? " · periodo elegido" : " · falta elegir periodo"}${ok ? "" : ""}</p>
-      <button type="button" class="btn prim" id="enviar" data-act="enviar" ${ok ? "" : "disabled"}>Enviar a revisión</button></div>`;
+      <button type="button" class="btn prim" id="enviar" data-act="enviar" ${ok && !ui.enviando ? "" : "disabled"}>${ui.enviando ? "Enviando…" : "Enviar a revisión"}</button></div>`;
   } else if (est === "correcciones") {
     const pend = DOCS.some(x => p.docs[x.k].st === "rechazado");
     el.innerHTML = `<div class="in"><p>Corrige los documentos marcados y vuelve a subirlos.</p>
@@ -576,26 +561,66 @@ function renderBarraEnvio() {
 function refrescarEnvio() { renderBarraEnvio(); }
 
 /* ============ SUBIDA DE ARCHIVOS ============ */
-function subirArchivo(doc, file) {
+async function subirArchivo(doc, file) {
   const p = yo();
   ui.errores[doc] = "";
   if (!file) return;
   const esPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   if (!esPdf) { ui.errores[doc] = "Solo se aceptan archivos PDF."; return render(); }
   if (file.size > 3 * 1024 * 1024) { ui.errores[doc] = `Pesa ${(file.size / 1048576).toFixed(1)} MB y el máximo es 3 MB. Comprímelo e inténtalo de nuevo.`; return render(); }
-  if (archivos[ME + "|" + doc]) URL.revokeObjectURL(archivos[ME + "|" + doc]);
-  archivos[ME + "|" + doc] = URL.createObjectURL(file);
-  p.docs[doc] = { st: "subido", name: file.name, size: file.size / 1024, sample: false };
-  if (p.enviado) { toast("Documento corregido. UCLX lo revisará de nuevo."); }
+  try { const cab = new TextDecoder().decode(await file.slice(0, 5).arrayBuffer()); if (!cab.startsWith("%PDF")) { ui.errores[doc] = "Este archivo no es un PDF válido."; return render(); } } catch (e) {}
+  if (p.enviado) return subirCorreccion(doc, file);
+  archivos[ME + "|" + doc] = file;
+  p.docs[doc] = { st: "subido", name: file.name, size: file.size / 1024 };
   guardar(); render();
 }
-function ejemplo(doc) {
-  const p = yo(), nom = { curp: "CURP", identificacion: "Identificacion", certificado: "Certificado_secundaria", carta: "Carta_autenticidad" }[doc];
-  delete archivos[ME + "|" + doc];
-  ui.errores[doc] = "";
-  p.docs[doc] = { st: "subido", name: `${nom}_${p.apellidos.split(" ")[0]}.pdf`, size: { curp: 420, identificacion: 1280, certificado: 2260, carta: 365 }[doc], sample: true, vig: 2031 };
-  if (p.enviado) toast("Documento corregido. UCLX lo revisará de nuevo.");
-  guardar(); render();
+async function subirPdf(curp, doc, file, ts) {
+  const path = `mi-prepa-expedientes/${curp}/${doc}-${ts}.pdf`;
+  await storage.ref(path).put(file, { contentType: "application/pdf" });
+  return { name: file.name, size: file.size, path, ts };
+}
+async function subirCorreccion(doc, file) {
+  const p = yo(), curp = p.curp.trim().toUpperCase(), ts = Date.now();
+  p.docs[doc] = { st: "subido", name: file.name, size: file.size / 1024 }; ui.errores[doc] = ""; render(); toast("Subiendo tu documento…");
+  try {
+    const a = await subirPdf(curp, doc, file, ts);
+    await db.collection("mp_envios").add({ tipo: "correccion", curp, ts, archivos: { [doc]: a } });
+    await db.collection("mp_estado").doc(curp).update({ ["corr." + doc]: ts });
+    toast("Documento corregido. UCLX lo revisará de nuevo.");
+  } catch (e) { console.error(e); p.docs[doc] = { st: "rechazado", name: "", size: 0, motivo: "No se pudo subir", nota: "Inténtalo de nuevo." }; ui.errores[doc] = "No se pudo subir el archivo. Revisa tu conexión e inténtalo de nuevo."; render(); }
+}
+async function enviarRegistro() {
+  const p = yo(), curp = p.curp.trim().toUpperCase(), ts = Date.now();
+  ui.enviando = true; render();
+  try {
+    const arch = {};
+    for (const x of DOCS) arch[x.k] = await subirPdf(curp, x.k, archivos[ME + "|" + x.k], ts);
+    await db.collection("mp_envios").add({ tipo: "registro", curp, ts, nombre: p.nombre.trim(), apellidos: p.apellidos.trim(), nacimiento: p.nacimiento, correo: p.correo.trim(), telefono: p.telefono.trim(), periodo: p.periodo, entidad: p.entidad, sede: p.sede.trim(), req: (p.req || "").trim(), archivos: arch, consentimiento: { ts, version: "2026-12" } });
+    const resumen = {}; DOCS.forEach(x => resumen[x.k] = { name: arch[x.k].name, size: arch[x.k].size });
+    try { await db.collection("mp_estado").doc(curp).set({ nombre: p.nombre.trim().split(" ")[0], periodo: p.periodo, enviadoEn: ts, archivos: resumen }); } catch (e) { console.warn("estado", e); }
+    p.enviado = true; p.enviadoEn = fechaTxt(ts); ui.enviando = false; guardar(); render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    toast("Listo, enviamos tus documentos a revisión.");
+  } catch (e) {
+    console.error(e); ui.enviando = false; render();
+    toast("No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.");
+  }
+}
+async function cargarEstado(curp) {
+  curp = (curp || "").trim().toUpperCase();
+  if (!curpOk(curp) || MODO_EQUIPO) return;
+  try {
+    const sn = await db.collection("mp_estado").doc(curp).get();
+    const p = yo(); if (!p || p.curp.trim().toUpperCase() !== curp || !sn.exists) return;
+    const e = sn.data(), rev = e.rev || {}, corr = e.corr || {}, arch = e.archivos || {};
+    p.enviado = true; p.enviadoEn = fechaTxt(e.enviadoEn); p.periodo = p.periodo || e.periodo || ""; p.nombre = p.nombre || e.nombre || "";
+    DOCS.forEach(x => {
+      const a = arch[x.k] || {}, r = rev[x.k]; let st = "subido";
+      if (r) { st = r.st; if (r.st === "rechazado" && (corr[x.k] || 0) > r.ts) st = "subido"; }
+      p.docs[x.k] = { st, name: a.name || "Documento enviado", size: (a.size || 0) / 1024, motivo: r && r.motivo, nota: r && r.nota };
+    });
+    render();
+  } catch (e) { console.warn(e); }
 }
 
 /* ============ VISTA EQUIPO UCLX ============ */
@@ -611,6 +636,14 @@ function filtrar() {
 
 function renderEquipo() {
   const el = document.getElementById("v-equipo");
+  if (!esEquipo(S.usuario)) {
+    el.innerHTML = `<div class="card" style="max-width:520px;margin:30px auto;text-align:center"><h1 style="font-size:24px">Revisión de documentos</h1>
+      <p style="color:var(--muted)">Entra con tu cuenta @uclx.media para ver los expedientes.</p>
+      ${S.usuario ? `<div class="aviso err">${ICO.err}<div>La cuenta ${esc(S.usuario.email || "")} no es del equipo UCLX.</div></div>` : ""}
+      <button type="button" class="btn prim" data-act="login">Entrar con Google</button>${S.usuario ? ` <button type="button" class="btn sec" data-act="salir">Salir</button>` : ""}</div>`;
+    return;
+  }
+  if (S.cargando) { el.innerHTML = `<div class="card vacio-det"><h2 style="font-size:18px">Cargando expedientes…</h2></div>`; return; }
   const cuenta = k => S.people.filter(p => estado(p) === k).length;
   const filtros = [["todos", "Todos", S.people.length], ["revision", "Por revisar", cuenta("revision")], ["correcciones", "Con correcciones", cuenta("correcciones")], ["listo", "Listos", cuenta("listo")], ["borrador", "Sin enviar", cuenta("borrador")]];
   const lista = filtrar();
@@ -620,16 +653,16 @@ function renderEquipo() {
   const filas = lista.map(p => {
     const e = estado(p);
     return `<button type="button" class="fila" data-act="abrir" data-id="${p.id}" ${p.id === S.sel ? 'aria-current="true"' : ""}>
-      <span class="nom"><span>${esc(nombreCompleto(p))}${p.id === ME ? ' <small style="color:var(--blue)">(demo: tú)</small>' : ""}</span>${chip(e, ETQ_P[e])}</span>
+      <span class="nom"><span>${esc(nombreCompleto(p))}</span>${chip(e, ETQ_P[e])}</span>
       <span class="met"><span class="puntos" aria-label="Estado de los 4 documentos">${DOCS.map(x => `<i class="${p.docs[x.k].st}" title="${x.t}: ${ETQ[p.docs[x.k].st]}"></i>`).join("")}</span>
-      <span>${p.periodo ? per(p.periodo).t.replace(" 2027", "") : "Sin periodo"}</span><span>${p.enviadoEn ? esc(p.enviadoEn) : ""}</span></span>
+      <span>${p.periodo && per(p.periodo) ? per(p.periodo).t.replace(" 2027", "") : "Sin periodo"}</span><span>${p.enviadoEn ? esc(p.enviadoEn) : ""}</span></span>
     </button>`;
   }).join("") || `<p class="vacio-det" style="padding:30px 14px">Nadie coincide con este filtro.</p>`;
 
   el.innerHTML = `
     <div style="margin-bottom:18px">
       <h1 style="font-size:clamp(24px,3.4vw,32px)">Revisión de documentos</h1>
-      <p style="color:var(--muted);margin:4px 0 0">Mi Prepa · Registro al Examen Global de ACREDITA-BACH</p>
+      <p style="color:var(--muted);margin:4px 0 0">Mi Prepa · Registro al Examen Global de ACREDITA-BACH · <button type="button" class="link-btn" style="color:var(--blue);padding:0" data-act="recargar">Actualizar</button> · <button type="button" class="link-btn" style="color:var(--blue);padding:0" data-act="salir">Salir</button></p>
     </div>
     <div class="resumen" role="group" aria-label="Filtrar por estado">
       ${filtros.map(f => `<button type="button" data-act="filtro" data-f="${f[0]}" aria-pressed="${ui.filtro === f[0]}"><b>${f[2]}</b><span>${f[1]}</span></button>`).join("")}
@@ -644,41 +677,19 @@ function renderEquipo() {
     </div>`;
 }
 
-function mockDoc(p, k, dc) {
-  const nom = esc(nombreCompleto(p).toUpperCase());
-  const lineas = '<div class="ln"></div><div class="ln c"></div><div class="ln"></div><div class="ln m"></div>';
-  if (k === "curp") return `<div class="hoja"><div class="lado">Ejemplo</div><h4>Clave Única de Registro de Población</h4><div class="foto" style="display:none"></div>
-      <div class="dato">CURP<br><b style="font-size:15px;letter-spacing:.06em">${esc(p.curp)}</b></div><div class="dato">Nombre<br><b>${nom}</b></div><div class="dato">Fecha de nacimiento<br><b>${esc(p.nacimiento)}</b></div>${lineas}</div>`;
-  if (k === "identificacion") {
-    const vig = dc.vig || 2031, vencida = vig < 2027;
-    return `<div class="hoja credencial"><div class="lado">Frente · ejemplo</div><h4>Credencial para votar</h4><div class="foto"></div>
-      <div class="dato">Nombre<br><b>${nom}</b></div><div class="dato">CURP <b>${esc(p.curp)}</b></div><div class="dato">Vigencia <b style="${vencida ? "color:#b3321f" : ""}">${vig}</b></div></div>
-      <div class="hoja credencial"><div class="lado">Reverso · ejemplo</div>${lineas}${lineas}</div>`;
-  }
-  if (k === "certificado") {
-    const a = `<div class="hoja"><div class="lado">Anverso · ejemplo</div><h4>Certificado de educación secundaria</h4><div class="dato">Se certifica que<br><b>${nom}</b></div><div class="dato">acreditó los estudios de educación secundaria</div>${lineas}<div class="firma">Director(a)</div></div>`;
-    const b = `<div class="hoja"><div class="lado">Reverso · ejemplo</div><h4>Calificaciones</h4>${lineas}${lineas}${lineas}<div class="sello">SELLO</div></div>`;
-    return dc.unLado ? a : a + b;
-  }
-  const firmaAzul = '<svg width="120" height="40" viewBox="0 0 120 40" aria-hidden="true"><path d="M4 28c10-24 16-26 14-10-2 14 8 6 14-6 4 10 12 10 18-2-2 12 6 12 12 2 6-8 12-6 22 0" fill="none" stroke="#1b4fd6" stroke-width="2.2" stroke-linecap="round"/></svg>';
-  return `<div class="hoja"><div class="lado">Ejemplo</div><h4>Carta de autenticidad</h4><p style="margin:0 0 10px">Manifiesto bajo protesta de decir verdad que los documentos que entrego son auténticos.</p>${lineas}
-    <div class="dato"><b>${nom}</b></div><div class="firma">${firmaAzul}Firma</div></div>`;
-}
-
 function detalle(p) {
   const e = estado(p), k = S.tab, dc = p.docs[k], def = DOCS.find(x => x.k === k);
-  const url = archivos[p.id + "|" + k];
   let visor;
   if (dc.st === "vacio") visor = `<div class="falta"><b>Todavía no sube este documento.</b></div>`;
-  else if (url) visor = `<iframe src="${url}" title="Vista previa de ${esc(def.t)}"></iframe>`;
-  else visor = mockDoc(p, k, dc);
+  else if (dc.url) visor = `<iframe src="${dc.url}" title="Vista previa de ${esc(def.t)}"></iframe><p style="margin:8px 0 0;font-size:13px"><a href="${dc.url}" target="_blank" rel="noopener">Abrir en otra pestaña</a></p>`;
+  else { visor = `<div class="falta"><b>Cargando documento…</b></div>`; cargarUrl(p, k); }
 
   const puedeRevisar = p.enviado && dc.st === "subido";
   const crit = `<ul class="criterios">${def.crit.map((c, i) => `<li><label><input type="checkbox" data-crit ${dc.st === "aprobado" ? "checked disabled" : ""} ${puedeRevisar ? "" : "disabled"}> <span>${c}</span></label></li>`).join("")}</ul>`;
   let acc = "";
   if (!p.enviado) acc = `<div class="aviso info">${ICO.info}<div>Esta persona aún no envía su registro. Podrás revisar cuando lo envíe.</div></div>`;
   else if (dc.st === "aprobado") acc = `<div class="aviso ok">${ICO.ok}<div><b>Documento aprobado</b><button type="button" class="link-btn" style="color:var(--blue);padding:0" data-act="deshacer">Deshacer</button></div></div>`;
-  else if (dc.st === "rechazado") acc = `<div class="aviso err">${ICO.err}<div><b>${esc(dc.motivo)}</b>${esc(dc.nota || "")}<br><small>Esperando que la persona suba la corrección.</small></div></div>`;
+  else if (dc.st === "rechazado") acc = `<div class="aviso err">${ICO.err}<div><b>${esc(dc.motivo)}</b>${esc(dc.nota || "")}<br><small>Esperando que la persona suba la corrección.</small><br><a class="btn sec sm" style="margin-top:8px" href="${avisoMail(p, def, dc)}">Avisarle por correo</a></div></div>`;
   else if (dc.st === "subido") {
     acc = ui.rechazando ? `<div class="rechazo">
         <div class="campo"><label for="mot">Motivo del rechazo</label><select id="mot"><option value="">Elige un motivo</option>${MOTIVOS.map(m => `<option>${m}</option>`).join("")}</select></div>
@@ -687,12 +698,12 @@ function detalle(p) {
       : `<div class="botones"><button type="button" class="btn prim" id="aprobar" data-act="aprobar" disabled>Aprobar documento</button><button type="button" class="btn err" data-act="pedir-rechazo">Rechazar…</button></div>
          <p style="font-size:13px;color:var(--muted);margin:10px 0 0">Para aprobar, marca los 3 puntos de arriba.</p>`;
   }
-  const pr = p.periodo ? per(p.periodo).t : "Sin elegir";
+  const pr = p.periodo && per(p.periodo) ? per(p.periodo).t : "Sin elegir";
   return `<div class="card">
     <button type="button" class="btn sec sm atras" data-act="atras">← Volver a la lista</button>
     <div class="det-cab"><div><h2>${esc(nombreCompleto(p))}</h2><span style="color:var(--muted);font-size:14px">Envío: ${esc(p.enviadoEn || "Aún sin enviar")}</span></div>${chip(e, ETQ_P[e])}</div>
     <dl class="datos">
-      <div><dt>CURP</dt><dd>${esc(p.curp)}</dd></div><div><dt>Nacimiento</dt><dd>${esc(p.nacimiento)}</dd></div><div><dt>Periodo</dt><dd>${pr}</dd></div>
+      <div><dt>CURP</dt><dd>${esc(p.curp)}</dd></div><div><dt>Teléfono</dt><dd>${esc(p.telefono)}</dd></div><div><dt>Nacimiento</dt><dd>${esc(p.nacimiento)}</dd></div><div><dt>Periodo</dt><dd>${pr}</dd></div>
       <div><dt>Sede</dt><dd>${esc(p.sede || "—")}${p.entidad ? ", " + esc(p.entidad) : ""}</dd></div><div><dt>Correo</dt><dd>${esc(p.correo)}</dd></div><div><dt>Apoyo requerido</dt><dd>${esc(p.req || "Ninguno")}</dd></div>
     </dl>
     <div class="tabs" role="tablist" aria-label="Documentos">${DOCS.map(x => `<button type="button" role="tab" aria-selected="${x.k === k}" data-act="tab" data-k="${x.k}"><span class="pt ${p.docs[x.k].st}"></span>${x.t}</button>`).join("")}</div>
@@ -711,71 +722,125 @@ function revisarAvance(p) {
   if (e === "listo") toast("Todo aprobado. Se marcó como listo y se avisó a la persona.");
 }
 
+function avisoMail(p, def, dc) {
+  const cuerpo = `Hola ${p.nombre.split(" ")[0]},\n\nRevisamos tu documento "${def.t}" y necesita corregirse: ${dc.motivo || ""}. ${dc.nota || ""}\n\nPuedes volver a subirlo aquí, con tu CURP: https://operativouclx.github.io/centraloperaciones/mi-prepa-documentos.html\n\nTienes alrededor de 5 días hábiles para hacerlo.\n\nEquipo UCLX`;
+  return `mailto:${encodeURIComponent(p.correo)}?subject=${encodeURIComponent("Mi Prepa: corrige tu " + def.t)}&body=${encodeURIComponent(cuerpo)}`;
+}
+async function cargarUrl(p, k) {
+  const dc = p.docs[k];
+  if (dc.cargandoUrl || !dc.path) return;
+  dc.cargandoUrl = true;
+  try { dc.url = await storage.ref(dc.path).getDownloadURL(); } catch (e) { console.error(e); dc.url = ""; dc.cargandoUrl = false; toast("No se pudo abrir el documento."); return; }
+  if (S.sel === p.id && S.tab === k) renderEquipo();
+}
+async function cargarEquipo() {
+  S.cargando = true; renderEquipo();
+  try {
+    const [envs, ests] = await Promise.all([db.collection("mp_envios").get(), db.collection("mp_estado").get()]);
+    const est = {}; ests.forEach(d => est[d.id] = d.data());
+    const por = {};
+    envs.docs.map(d => d.data()).sort((a, b) => a.ts - b.ts).forEach(e => {
+      const p = por[e.curp] || (por[e.curp] = { id: e.curp, nombre: "", apellidos: "", curp: e.curp, nacimiento: "", correo: "", telefono: "", periodo: "", entidad: "", sede: "", req: "", enviado: true, enviadoEn: "", docs: docsDe(), _ts0: 0 });
+      if (e.tipo === "registro") { ["nombre", "apellidos", "nacimiento", "correo", "telefono", "periodo", "entidad", "sede", "req"].forEach(c => p[c] = e[c] || ""); p.enviadoEn = fechaTxt(e.ts); p._ts0 = e.ts; }
+      Object.entries(e.archivos || {}).forEach(([k, a]) => { p.docs[k] = { st: "subido", name: a.name, size: a.size / 1024, path: a.path, ts: a.ts || e.ts }; });
+    });
+    Object.values(por).forEach(p => { const r = (est[p.id] || {}).rev || {}; DOCS.forEach(x => { const dc = p.docs[x.k], rv = r[x.k]; if (dc.st !== "vacio" && rv && rv.ts >= dc.ts) { dc.st = rv.st; dc.motivo = rv.motivo; dc.nota = rv.nota; } }); });
+    S.people = Object.values(por).sort((a, b) => b._ts0 - a._ts0);
+  } catch (e) { console.error(e); toast("No se pudieron cargar los expedientes. ¿Tu cuenta es @uclx.media?"); }
+  S.cargando = false; renderEquipo();
+}
+function guardarRev(p, k, valor) {
+  return db.collection("mp_estado").doc(p.id).set({ rev: { [k]: valor } }, { merge: true }).catch(e => { console.error(e); toast("No se guardó la revisión. Inténtalo de nuevo."); });
+}
+function cargaScript(src) { return new Promise((ok, no) => { const t = document.createElement("script"); t.src = src; t.onload = ok; t.onerror = no; document.head.appendChild(t); }); }
 function modalLote() {
   const listos = S.people.filter(p => estado(p) === "listo");
   const dlg = document.getElementById("dlg");
   const arbol = ["Registro_Ceneval_2027/", "├─ PreRegistro_Mi_Prepa.xlsx"].concat(listos.map((p, i) => `${i === listos.length - 1 ? "└─" : "├─"} ${p.curp}_${p.apellidos.split(" ")[0].toUpperCase()}/\n${i === listos.length - 1 ? "   " : "│  "}   CURP.pdf · IDENTIFICACION.pdf · CERTIFICADO.pdf · CARTA.pdf`));
-  dlg.innerHTML = `<div class="cuerpo"><h2>Excel y carpetas listos</h2>
-    <p style="color:var(--muted);margin:0">Se generan solas con las personas marcadas como listas (${listos.length}). En el sistema real seguirán la estructura y los nombres del manual de Ceneval.</p>
+  dlg.innerHTML = `<div class="cuerpo"><h2>Excel y carpetas</h2>
+    <p style="color:var(--muted);margin:0">Con las personas marcadas como listas (${listos.length}).</p>
     <pre>${esc(arbol.join("\n"))}</pre>
-    <div class="aviso warn">${ICO.info}<div>Ejemplo ilustrativo. Aquí no se descarga ningún archivo.</div></div>
-    <div class="pie" style="margin-top:16px"><button class="btn prim" type="button" data-act="cerrar">Entendido</button></div></div>`;
+    <div id="lote-msg" class="aviso warn" hidden></div>
+    <div class="pie" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn prim" type="button" data-act="lote-zip">Descargar ZIP con Excel y carpetas</button><button class="btn sec" type="button" data-act="lote-xlsx">Solo el Excel</button><button class="btn sec" type="button" data-act="cerrar">Cerrar</button></div></div>`;
   dlg.showModal();
+}
+function filasExcel(listos) {
+  return listos.map(p => ({ "CURP": p.curp, "Apellidos": p.apellidos, "Nombre(s)": p.nombre, "Fecha de nacimiento": p.nacimiento, "Correo": p.correo, "Teléfono": p.telefono, "Entidad de la sede": p.entidad, "Sede": p.sede, "Requerimiento específico": p.req || "", "Periodo": per(p.periodo) ? per(p.periodo).t : "" }));
+}
+async function loteExcel(zip) {
+  const msg = document.getElementById("lote-msg"); msg.hidden = false; msg.textContent = "Preparando…";
+  const listos = S.people.filter(p => estado(p) === "listo");
+  try {
+    await cargaScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasExcel(listos)), "PreRegistro");
+    if (!zip) { XLSX.writeFile(wb, "PreRegistro_Mi_Prepa.xlsx"); msg.hidden = true; return; }
+    await cargaScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
+    const z = new JSZip(), raizZ = z.folder("Registro_Ceneval_2027");
+    raizZ.file("PreRegistro_Mi_Prepa.xlsx", XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+    const NOM = { curp: "CURP", identificacion: "IDENTIFICACION", certificado: "CERTIFICADO", carta: "CARTA" };
+    let n = 0;
+    for (const p of listos) { const f = raizZ.folder(`${p.curp}_${p.apellidos.split(" ")[0].toUpperCase()}`);
+      for (const x of DOCS) { n++; msg.textContent = `Descargando documentos (${n} de ${listos.length * 4})…`; f.file(NOM[x.k] + ".pdf", await storage.ref(p.docs[x.k].path).getBlob()); } }
+    const blob = await z.generateAsync({ type: "blob" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Registro_Ceneval_2027.zip"; a.click(); msg.hidden = true;
+  } catch (e) { console.error(e); msg.hidden = false; msg.textContent = "No se pudo armar el ZIP (" + (e.code || e.message || e) + "). Si dice CORS, falta autorizar la descarga desde este sitio en Storage; el Excel sí se puede bajar."; }
 }
 
 /* ============ EVENTOS ============ */
 const raiz = document.body;
 
 raiz.addEventListener("click", ev => {
-  const b = ev.target.closest("[data-act],[data-vista]");
+  const b = ev.target.closest("[data-act]");
   if (!b) return;
-  if (b.dataset.vista) { S.vista = b.dataset.vista; ui.rechazando = false; guardar(); return render(); }
   const p = yo(), a = b.dataset.act;
-  if (a === "ejemplo") return ejemplo(b.dataset.doc);
+  if (a === "login") return auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => toast("No se pudo iniciar sesión."));
+  if (a === "salir") return auth.signOut().then(() => { S.people = []; S.sel = null; render(); });
+  if (a === "recargar") return cargarEquipo();
   if (a === "quitar") { p.docs[b.dataset.doc] = { st: "vacio" }; delete archivos[ME + "|" + b.dataset.doc]; guardar(); return render(); }
   if (a === "enviar") {
+    if (ui.enviando) return;
     if (!listoParaEnviar(p)) { ui.errores.mostrar = true; return render(); }
-    p.enviado = true; p.enviadoEn = "Hace un momento"; guardar(); render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    return toast("Listo, enviamos tus documentos a revisión.");
+    return enviarRegistro();
   }
   if (a === "filtro") { ui.filtro = b.dataset.f; return render(); }
-  if (a === "abrir") { S.sel = b.dataset.id; ui.rechazando = false; const q = S.people.find(x => x.id === S.sel); S.tab = DOCS.find(x => q.docs[x.k].st === "subido" || q.docs[x.k].st === "rechazado")?.k || "curp"; guardar(); render(); return window.scrollTo({ top: 0 }); }
-  if (a === "atras") { S.sel = null; guardar(); return render(); }
-  if (a === "tab") { S.tab = b.dataset.k; ui.rechazando = false; guardar(); return render(); }
+  if (a === "abrir") { S.sel = b.dataset.id; ui.rechazando = false; const q = S.people.find(x => x.id === S.sel); S.tab = DOCS.find(x => q.docs[x.k].st === "subido" || q.docs[x.k].st === "rechazado")?.k || "curp"; render(); return window.scrollTo({ top: 0 }); }
+  if (a === "atras") { S.sel = null; return render(); }
+  if (a === "tab") { S.tab = b.dataset.k; ui.rechazando = false; return render(); }
   if (a === "lote") return modalLote();
+  if (a === "lote-zip") return loteExcel(true);
+  if (a === "lote-xlsx") return loteExcel(false);
   if (a === "cerrar") return document.getElementById("dlg").close();
   const sel = S.people.find(x => x.id === S.sel);
   if (!sel) return;
   const dc = sel.docs[S.tab];
-  if (a === "aprobar") { dc.st = "aprobado"; delete dc.motivo; delete dc.nota; guardar(); render(); const nx = DOCS.find(x => sel.docs[x.k].st === "subido"); if (nx) { S.tab = nx.k; guardar(); render(); } return revisarAvance(sel); }
-  if (a === "deshacer") { dc.st = "subido"; guardar(); return render(); }
+  if (a === "aprobar") { dc.st = "aprobado"; delete dc.motivo; delete dc.nota; guardarRev(sel, S.tab, { st: "aprobado", ts: dc.ts }); render(); const nx = DOCS.find(x => sel.docs[x.k].st === "subido"); if (nx) { S.tab = nx.k; render(); } return revisarAvance(sel); }
+  if (a === "deshacer") { dc.st = "subido"; guardarRev(sel, S.tab, firebase.firestore.FieldValue.delete()); return render(); }
   if (a === "pedir-rechazo") { ui.rechazando = true; return render(); }
   if (a === "cancelar") { ui.rechazando = false; return render(); }
   if (a === "rechazar") {
     const m = document.getElementById("mot").value;
     if (!m) { document.getElementById("mot").focus(); return toast("Elige un motivo para poder rechazar."); }
     dc.st = "rechazado"; dc.motivo = m; dc.nota = document.getElementById("nota").value.trim();
-    ui.rechazando = false; guardar(); render();
-    return toast("Se avisó a " + sel.nombre.split(" ")[0] + " por correo para que lo corrija.");
+    guardarRev(sel, S.tab, { st: "rechazado", motivo: dc.motivo, nota: dc.nota, ts: dc.ts });
+    ui.rechazando = false; render();
+    return toast("Rechazado. Usa «Avisarle por correo» para que lo corrija.");
   }
 });
 
-/* Campos del participante: se guarda al escribir, sin volver a pintar para no perder el cursor */
 raiz.addEventListener("input", ev => {
   const t = ev.target;
   if (t.id === "busca") { ui.busca = t.value; const pos = t.selectionStart; renderEquipo(); const n = document.getElementById("busca"); n.focus(); n.setSelectionRange(pos, pos); return; }
-  if (t.dataset.campo && !["entidad", "sede"].includes(t.dataset.campo)) {
+  if (t.dataset.campo && t.dataset.campo !== "entidad" && !MODO_EQUIPO) {
     const p = yo();
     p[t.dataset.campo] = t.dataset.campo === "curp" ? t.value.toUpperCase() : t.value;
     guardar(); refrescarEnvio();
+    if (t.dataset.campo === "curp" && curpOk(t.value)) cargarEstado(t.value);
   }
 });
 raiz.addEventListener("change", ev => {
   const t = ev.target, p = yo();
+  if (t.hasAttribute("data-consent")) { p.consent = t.checked; return refrescarEnvio(); }
   if (t.name === "periodo") { p.periodo = t.value; guardar(); return render(); }
-  if (t.dataset.campo === "entidad") { p.entidad = t.value; p.sede = ""; guardar(); return render(); }
-  if (t.dataset.campo === "sede") { p.sede = t.value; guardar(); return render(); }
+  if (t.dataset.campo === "entidad") { p.entidad = t.value; guardar(); return render(); }
   if (t.dataset.campo) { guardar(); return render(); }
   if (t.dataset.archivo) { return subirArchivo(t.dataset.archivo, t.files[0]); }
   if (t.hasAttribute("data-crit")) {
@@ -783,7 +848,6 @@ raiz.addEventListener("change", ev => {
     const bt = document.getElementById("aprobar"); if (bt) bt.disabled = !todos;
   }
 });
-/* Arrastrar y soltar */
 ["dragover", "dragleave", "drop"].forEach(n => raiz.addEventListener(n, ev => {
   const z = ev.target.closest("[data-drop]");
   if (!z) return;
@@ -795,25 +859,21 @@ raiz.addEventListener("change", ev => {
 window.addEventListener("dragover", e => e.preventDefault());
 window.addEventListener("drop", e => e.preventDefault());
 
-document.getElementById("reiniciar").addEventListener("click", () => {
-  Object.keys(archivos).forEach(k => { URL.revokeObjectURL(archivos[k]); delete archivos[k]; });
-  const v = S.vista; S = inicial(); S.vista = v; ui.errores = {}; ui.rechazando = false; ui.filtro = "todos"; ui.busca = "";
-  guardar(); render(); toast("Demo reiniciada.");
-});
-/* Si el prototipo está abierto en dos pestañas, ambas se mantienen al día */
-window.addEventListener("storage", e => { if (e.key === KEY && e.newValue) { S = JSON.parse(e.newValue); render(); } });
-
 /* ============ RENDER ============ */
 function render() {
-  const vp = S.vista === "participante";
-  document.querySelectorAll("[data-vista]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.vista === S.vista)));
+  const vp = !MODO_EQUIPO;
   document.getElementById("v-participante").hidden = !vp;
   document.getElementById("v-equipo").hidden = vp;
   const q = document.getElementById("quien");
-  q.innerHTML = vp ? `<b>${esc(nombreCompleto(yo()))}</b>Participante` : `<b>Equipo UCLX</b>Revisión de documentos`;
+  const nom = vp && yo() ? nombreCompleto(yo()).trim() : "";
+  q.innerHTML = vp ? `<b>${esc(nom || "Participante")}</b>${nom ? "Participante" : "Mi Prepa"}` : `<b>Equipo UCLX</b>${esc((S.usuario && S.usuario.email) || "Revisión de documentos")}`;
   if (vp) renderParticipante(); else { renderEquipo(); document.getElementById("barra-envio").hidden = true; }
 }
+if (MODO_EQUIPO) {
+  auth.onAuthStateChanged(u => { S.usuario = u; if (esEquipo(u)) cargarEquipo(); else render(); });
+}
 render();
+if (!MODO_EQUIPO && curpOk(yo().curp)) cargarEstado(yo().curp);
 </script>
 </body>
 </html>
