@@ -143,7 +143,7 @@
   // El original vive en envios/correos/mp-<código>.html. Lo modificado se guarda en Firestore
   // los marcadores [[ENLACE_PANEL]] y [[ENLACE_ENCUESTA]] al copiar el HTML.
   // [[ENLACE_PANEL]] y [[ENLACE_ENCUESTA]] al copiar el HTML.
-  const CON_ARCHIVO = ["C3", "C4", "C5", "E1", "E2", "E3", "D1", "S1", "S2", "R7", "K1", "K2", "K3", "K4"];
+  const CON_ARCHIVO = ["C3", "C4", "C5", "E1", "E2", "E3", "D1", "S1", "S2", "R7", "K1", "K2", "K3", "K4", "G2", "G3"];
   async function copiar(texto){
     try{ await navigator.clipboard.writeText(texto); return true; }
     catch(e){ const ta = el("textarea", {style: "position:fixed;left:-999px"}); ta.value = texto; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; }
