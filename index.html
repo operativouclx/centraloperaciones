@@ -87,6 +87,15 @@
   .menu-card span{display:block;font-size:13.5px;color:var(--ink-soft);line-height:1.45;}
   @media (max-width:640px){ .menu-grid{grid-template-columns:1fr;} }
   a.btn{text-decoration:none;display:inline-block;}
+  .ritmos-btn{width:64px;height:64px;border-radius:50%;border:1px solid var(--line,#d9deea);background:#fff;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(20,33,59,.12);}
+  .ritmos-btn:hover{box-shadow:0 2px 8px rgba(20,33,59,.22);}
+  .ritmo-card{flex:1 1 150px;min-width:140px;border:1px solid var(--line,#d9deea);border-radius:10px;padding:10px 12px;background:#fff;}
+  .ritmo-card b{display:block;font-size:20px;color:var(--ink,#14213B);}
+  .ritmo-card span{font-size:12px;color:#5C5C7A;display:block;}
+  .ritmo-fila{margin:10px 0 2px;font-size:13px;font-weight:600;color:var(--ink,#14213B);}
+  .ritmo-barra{position:relative;display:flex;height:28px;border-radius:6px;overflow:visible;background:#eef1f8;}
+  .ritmo-barra i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;color:#fff;overflow:hidden;white-space:nowrap;}
+  .ritmo-tope{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed #c0392b;}
   .user-badge{
     display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-soft);
   }
@@ -426,6 +435,7 @@
       <h1>Central operativa - Base madre</h1>
     </div>
     <div class="top-actions">
+      <button id="btn-ritmos" class="ritmos-btn" type="button" title="Ritmo de correos del mes" aria-label="Ritmo de correos del mes"></button>
       <div class="user-badge">
         <span>Sesión: <b id="user-email">—</b></span>
         <a id="btn-signout">Cerrar sesión</a>
@@ -1932,6 +1942,7 @@ const db = firebase.firestore();
     renderCourseSelect();
     renderClienteTabs();
     renderCourseTabs();
+    pintarAnilloRitmos();
   }
 
   function renderCourseSelect(){
@@ -4527,6 +4538,79 @@ const db = firebase.firestore();
     const marco = el("iframe", {src: "./" + archivo, title: "UX del participante — " + familia, style: "width:100%;height:75vh;border:1px solid var(--line);border-radius:8px;background:#fff;"});
     body.appendChild(marco);
   });
+
+  // ---------- ritmo de correos (botón circular arriba) ----------
+  const TOPE_KEY = "uclx_tope_correos";
+  const COLORES_RITMO = {bien: "#9bb4d8", av: "#2E4F91", fin: "#5fa39b", cero: "#e0a030"};
+  function ritmoDatos(){
+    const tope = parseInt(localStorage.getItem(TOPE_KEY), 10) || 30000;
+    const cursos = (app.coursesIndex || []).filter(c => !c.archived && c.cliente === "soa");
+    const filas = cursos.map(c => { const st = c.stats || {}; return {nombre: c.displayName, total: st.total || 0, p0: st.p0 || 0, av: (st.p1 || 0) + (st.p2 || 0) + (st.p3 || 0), fin: st.p4 || 0}; })
+      .filter(f => f.total).sort((a, b) => b.total - a.total);
+    const t = filas.reduce((a, f) => ({total: a.total + f.total, p0: a.p0 + f.p0, av: a.av + f.av, fin: a.fin + f.fin}), {total: 0, p0: 0, av: 0, fin: 0});
+    const bien = 3000;
+    // En 0%: 2 correos al mes al principio (3 seguidos sin avanzar y luego mensual). Quien avanza (1-79%): quincenal.
+    // Quien ya llegó a 80%: un solo correo de etapa. Bienvenidas: estimado fijo.
+    const meses = [
+      {nombre: "Mes 1 (puesta al día)", bien, cero: t.p0 * 2, av: t.av * 2, fin: t.fin},
+      {nombre: "Mes 2", bien, cero: Math.round(t.p0 * 1.5), av: t.av * 2, fin: 0},
+      {nombre: "Mes 3 en adelante", bien, cero: t.p0, av: t.av * 2, fin: 0}
+    ];
+    meses.forEach(m => { m.total = m.bien + m.cero + m.av + m.fin; });
+    return {tope, filas, t, meses};
+  }
+  function pintarAnilloRitmos(){
+    const b = document.getElementById("btn-ritmos"); if(!b) return;
+    const d = ritmoDatos();
+    const pct = d.tope ? Math.min(1, d.meses[0].total / d.tope) : 0;
+    const C = 2 * Math.PI * 26;
+    const color = d.meses[0].total > d.tope ? "#c0392b" : "#2E4F91";
+    const num = d.t.total >= 1000 ? (d.t.total / 1000).toFixed(1) + "k" : String(d.t.total);
+    b.innerHTML = '<svg width="62" height="62" viewBox="0 0 62 62" aria-hidden="true"><circle cx="31" cy="31" r="26" fill="none" stroke="#e4e8f2" stroke-width="6"/>' +
+      '<circle cx="31" cy="31" r="26" fill="none" stroke="' + color + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pct)).toFixed(1) + '" transform="rotate(-90 31 31)"/>' +
+      '<text x="31" y="31" text-anchor="middle" font-size="13" font-weight="700" fill="#14213B" font-family="inherit">' + num + '</text>' +
+      '<text x="31" y="42" text-anchor="middle" font-size="8" fill="#5C5C7A" font-family="inherit">inscritos</text></svg>';
+    b.title = "Ritmo de correos: " + Math.round(pct * 100) + "% del tope de " + d.tope.toLocaleString("es-MX") + " en el mes 1";
+  }
+  function abrirRitmos(){
+    const d = ritmoDatos(), n = x => Math.round(x).toLocaleString("es-MX");
+    const fondo = el("div", {class: "modal-overlay"});
+    const cerrar = el("button", {type: "button", class: "modal-close"}, [document.createTextNode("×")]);
+    cerrar.addEventListener("click", () => fondo.remove());
+    const max = Math.max(d.tope, ...d.meses.map(m => m.total)) * 1.08;
+    const pc = v => (v / max * 100).toFixed(2) + "%";
+    const barra = m => '<div class="ritmo-fila">' + m.nombre + ' · ~' + n(m.total) + ' correos' + (m.total > d.tope ? ' <span style="color:#c0392b;font-weight:500;">(' + n(m.total - d.tope) + ' sobre el tope)</span>' : '') + '</div>' +
+      '<div class="ritmo-barra" style="width:100%;">' +
+      [["bien", m.bien], ["av", m.av], ["fin", m.fin], ["cero", m.cero]].filter(x => x[1] > 0).map(x => '<i style="width:' + pc(x[1]) + ';background:' + COLORES_RITMO[x[0]] + ';">' + n(x[1]) + '</i>').join("") +
+      '<div class="ritmo-tope" style="left:' + pc(d.tope) + ';"></div></div>';
+    const tarjeta = (num, tit, sub, col) => '<div class="ritmo-card" style="border-top:4px solid ' + col + ';"><b>' + num + '</b><strong style="font-size:13px;">' + tit + '</strong><span>' + sub + '</span></div>';
+    const html =
+      '<p style="margin:0 0 10px;color:#5C5C7A;font-size:13px;">Cursos de Santander Open Academy no archivados. Salud Financiera no se cuenta. Son estimados con los números de la central.</p>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">' +
+        tarjeta("~3,000", "Persona nueva", "Bienvenida y accesos, siempre", COLORES_RITMO.bien) +
+        tarjeta(n(d.t.av), "Avanzan (1 a 79%)", "Un correo cada 15 días; el de etapa va en lugar del recordatorio", COLORES_RITMO.av) +
+        tarjeta(n(d.t.p0), "No han empezado (0%)", "Cada 15 días; tras 3 seguidos sin avanzar, uno al mes", COLORES_RITMO.cero) +
+        tarjeta(n(d.t.fin), "80% o más", "Un correo de etapa (recta final o felicitación) y nada más", COLORES_RITMO.fin) +
+      '</div>' +
+      d.meses.map(barra).join("") +
+      '<div style="display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 6px;font-size:12px;color:#5C5C7A;">' +
+        [["bien", "Bienvenidas"], ["av", "Avanzan"], ["fin", "80% o más"], ["cero", "En 0%"]].map(x => '<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + COLORES_RITMO[x[0]] + ';margin-right:5px;"></i>' + x[1] + '</span>').join("") +
+        '<span><i style="display:inline-block;height:12px;border-left:2px dashed #c0392b;margin-right:6px;vertical-align:middle;"></i>Tope: ' + n(d.tope) + ' al mes</span></div>' +
+      '<div style="overflow:auto;margin-top:12px;"><table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="text-align:left;color:#5C5C7A;"><th>Curso</th><th style="text-align:right;">Inscritos</th><th style="text-align:right;">0%</th><th style="text-align:right;">1 a 79%</th><th style="text-align:right;">80% o más</th></tr></thead><tbody>' +
+      d.filas.map(f => '<tr style="border-top:1px solid #e4e8f2;"><td style="padding:4px 0;">' + f.nombre + '</td><td style="text-align:right;">' + n(f.total) + '</td><td style="text-align:right;">' + n(f.p0) + '</td><td style="text-align:right;">' + n(f.av) + '</td><td style="text-align:right;">' + n(f.fin) + '</td></tr>').join("") +
+      '</tbody></table></div>';
+    const cuerpo = el("div", {html});
+    const cambiar = el("button", {type: "button", class: "btn btn-small", style: "margin-top:12px;"}, [document.createTextNode("Cambiar el tope mensual")]);
+    cambiar.addEventListener("click", () => {
+      const v = parseInt(String(prompt("Tope de correos al mes en Brevo:", d.tope) || "").replace(/[^0-9]/g, ""), 10);
+      if(!v) return;
+      localStorage.setItem(TOPE_KEY, String(v)); fondo.remove(); pintarAnilloRitmos(); abrirRitmos();
+    });
+    fondo.appendChild(el("div", {class: "modal-box", style: "max-width:860px;"}, [cerrar, el("h3", {class: "modal-title"}, [document.createTextNode("Ritmo de correos del mes")]), cuerpo, cambiar]));
+    document.body.appendChild(fondo);
+  }
+  document.getElementById("btn-ritmos").addEventListener("click", abrirRitmos);
+  pintarAnilloRitmos();
 
   // ---------- correos del participante ----------
   document.getElementById("btn-open-docs").addEventListener("click", () => {
