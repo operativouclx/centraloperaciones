@@ -2,6 +2,7 @@
  * Puente entre la central y Brevo.
  * - Envía pruebas: el destinatario es siempre la persona del equipo que pulsa el botón.
  * - accion "campanias": devuelve las campañas enviadas con entregados, aperturas, clics y bajas (solo lectura).
+ * - accion "plantillas": lista las plantillas de Brevo (id y nombre) o, con id, devuelve su HTML (solo lectura).
  * - accion "enviar": crea una lista temporal, importa a los destinatarios, crea la campaña con el HTML que manda
  *   la central y la envía. Con prueba:true el único destinatario es quien pulsa el botón.
  *   Respeta bajas y bloqueos de Brevo (es una campaña normal). Tope por corrida: MAX_ENVIO.
@@ -21,6 +22,7 @@ function doPost(e) {
     const correo = correoDelEquipo(datos.idToken, prop.getProperty('FIREBASE_API_KEY'));
     if (datos.accion === 'campanias') return responder(campanias(prop.getProperty('BREVO_API_KEY')));
     if (datos.accion === 'enviar') return responder(enviar(datos, correo, prop));
+    if (datos.accion === 'plantillas') return responder(plantillas(datos, prop));
     const plantilla = prop.getProperty('TEMPLATE_' + datos.codigo);
     if (!plantilla) return responder({ ok: false, error: 'Falta la propiedad TEMPLATE_' + datos.codigo });
 
@@ -123,4 +125,14 @@ function enviar(datos, correo, prop) {
   });
   brevo(prop, 'post', '/emailCampaigns/' + campania.id + '/sendNow');
   return { ok: true, campania: campania.id, lista: listaId, destinatarios: lista.length, prueba: !!datos.prueba };
+}
+
+// Plantillas de Brevo: sin id, la lista; con id, el HTML y el asunto. Solo lectura.
+function plantillas(datos, prop) {
+  if (datos.id) {
+    const t = brevo(prop, 'get', '/smtp/templates/' + Number(datos.id));
+    return { ok: true, id: t.id, nombre: t.name, asunto: t.subject, html: t.htmlContent };
+  }
+  const t = brevo(prop, 'get', '/smtp/templates?limit=100&sort=desc');
+  return { ok: true, plantillas: (t.templates || []).map(function (x) { return { id: x.id, nombre: x.name, asunto: x.subject, activa: x.isActive }; }) };
 }
