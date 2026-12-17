@@ -22,7 +22,7 @@
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
 <script src="envios/reglas.js?v=6"></script>
-<script src="envios/ui.js?v=9"></script>
+<script src="envios/ui.js?v=10"></script>
 <script src="envios/documentos.js?v=2"></script>
 
 <style>
@@ -4560,6 +4560,12 @@ const db = firebase.firestore();
       master: app.master,
       hoy: todayISO,
       idToken: () => auth.currentUser.getIdToken(),
+      atributos(r){
+        const email = String(emailDe(r)).trim().toLowerCase();
+        const np = nameParts(r);
+        const nombre = [np.nombres, np.apellidos].map(x => (x || "").trim()).filter(Boolean).join(" ");
+        return {NOMBRE: nombre, USUARIO: email, CONTRASENA: r.password || app.meta.passwordInicial || "", LIGA_DOCUMENTOS: r.docLiga || ""};
+      },
       descargar(codigo, lista){
         const conLiga = codigo === "G2" || codigo === "G3";
         const lineas = [conLiga ? "EMAIL,NOMBRE,LIGA_DOCUMENTOS" : "EMAIL,NOMBRE,USUARIO,CONTRASENA"];

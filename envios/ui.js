@@ -92,6 +92,23 @@
     cont.innerHTML = "";
     cont.appendChild(el("p", {class: "muted"}, "Lo que toca hoy según las reglas. Nada se envía a participantes desde aquí."));
     if(!codigos.length){ cont.appendChild(el("p", {}, "Hoy no toca ningún correo.")); cont.appendChild(panelEnviados(d)); return 0; }
+    const total = codigos.reduce((a, c) => a + grupos[c].length, 0);
+    cont.appendChild(el("div", {class: "table-toolbar"}, [
+      boton("Enviar lo de hoy: " + codigos.length + " correo(s), " + total + " envíos…", async e => {
+        const lineas = codigos.map(c => "• " + c + " · " + R.CORREOS[c] + ": " + grupos[c].length + " personas");
+        if(!confirm("Se enviará por Brevo desde la central:\n\n" + lineas.join("\n") + "\n\nLos que no tienen plantilla en la central se saltan y siguen a mano. ¿Confirmas el envío?")) return;
+        e.target.disabled = true;
+        const hechos = [], fallos = [];
+        for(const c of codigos){
+          try{
+            const j = await enviarGrupo(c, grupos[c], d, false);
+            if(j.ok){ await d.marcar(c, grupos[c], hoy); hechos.push(c + " (" + j.destinatarios + ")"); }
+            else fallos.push(c + ": " + j.error);
+          }catch(err){ fallos.push(c + ": " + err.message); }
+        }
+        alert((hechos.length ? "Enviados: " + hechos.join(", ") + ".\n" : "") + (fallos.length ? "\nNo se enviaron:\n" + fallos.join("\n") : ""));
+      }, "btn-primary")
+    ]));
     const barra = el("div", {class: "quick-filters", style: "margin-bottom:12px;"});
     const detalle = el("div", {});
     function elegir(c){
@@ -108,7 +125,13 @@
           try{ await d.marcar(c, lista, hoy); }
           catch(err){ e.target.disabled = false; alert("No se pudo registrar: " + err.message); }
         }),
-        boton("Prueba a mi correo", () => probar(c, d))
+        boton("Prueba a mi correo", () => probar(c, d)),
+        boton("Prueba completa a mi correo", async e => {
+          e.target.disabled = true;
+          try{ const j = await enviarGrupo(c, lista, d, true); alert(j.ok ? "Campaña de prueba enviada a tu correo (Brevo #" + j.campania + ")." : "No se envió: " + j.error); }
+          catch(err){ alert("No se pudo conectar: " + err.message); }
+          e.target.disabled = false;
+        })
       ]));
       const filas = lista.slice(0, 200).map(p => {
         const ult = (p.envios || []).slice(-1)[0];
@@ -142,11 +165,32 @@
     }catch(err){ alert("No se pudo conectar: " + err.message); }
   }
 
-  // El original vive en envios/correos/mp-<código>.html. Lo modificado se guarda en Firestore (plantillas_correo/<código>) y manda sobre el original.
+  // HTML y asunto listos para enviar: la plantilla guardada en la central manda sobre la del repositorio.
+  async function correoListo(codigo, d){
+    if(CON_ARCHIVO.indexOf(codigo) < 0) return null;
+    let html = null;
+    try{ const sn = await d.db.collection("plantillas_correo").doc(codigo).get(); if(sn.exists && sn.data().html) html = sn.data().html; }catch(e){}
+    if(!html){ const r = await fetch("./envios/correos/mp-" + codigo.toLowerCase() + ".html?v=" + Date.now(), {cache: "no-store"}); if(!r.ok) return null; html = await r.text(); }
+    const m = html.match(/<!--\s*Asunto:\s*([\s\S]*?)\s*-->/);
+    const liga = d.liga || "";
+    const final = html.split("[[ENLACE_PANEL]]").join(liga).split("[[ENLACE_ENCUESTA]]").join(liga);
+    return {html: final, asunto: m ? m[1].trim() : "", sinLiga: !liga && /\[\[ENLACE_/.test(html)};
+  }
+  async function enviarGrupo(codigo, lista, d, prueba){
+    const c = await correoListo(codigo, d);
+    if(!c) return {ok: false, error: "El correo " + codigo + " todavía se envía a mano desde Brevo (no tiene plantilla en la central)."};
+    if(c.sinLiga) return {ok: false, error: "Este correo lleva la liga de plataforma del curso y el curso no la tiene. Agrégala en la pantalla principal."};
+    const r = await fetch(URL_PUENTE, {method: "POST", body: JSON.stringify({
+      idToken: await d.idToken(), accion: "enviar", codigo, asunto: c.asunto, html: c.html, prueba: !!prueba,
+      destinatarios: prueba ? [] : lista.map(p => ({email: String(d.correo(p)).trim().toLowerCase(), atributos: d.atributos(p)}))
+    })});
+    return await r.json();
+  }
+
   // ---- Plantillas: ver y modificar el HTML de cada correo ----
   // El original vive en envios/correos/mp-<código>.html. Lo modificado se guarda en Firestore
-  // los marcadores [[ENLACE_PANEL]] y [[ENLACE_ENCUESTA]] al copiar el HTML.
-  // [[ENLACE_PANEL]] y [[ENLACE_ENCUESTA]] al copiar el HTML.
+  // (plantillas_correo/<código>) y manda sobre el original. Los marcadores [[ENLACE_PANEL]] y
+  // [[ENLACE_ENCUESTA]] se reemplazan con la liga de plataforma del curso al copiar o enviar.
   const CON_ARCHIVO = ["C3", "C4", "C5", "E1", "E2", "E3", "D1", "S1", "S2", "R7", "K1", "K2", "K3", "K4", "G2", "G3"];
   async function copiar(texto){
     try{ await navigator.clipboard.writeText(texto); return true; }
