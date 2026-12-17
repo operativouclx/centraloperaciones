@@ -74,3 +74,17 @@ test("Ceneval ya pagado: sin oferta de examen", () => {
   assert.strictEqual(tocaA(Object.assign({progreso: 82}, base)), "S1");
   assert.strictEqual(tocaA(Object.assign({progreso: 100, simuladores: 1}, base)), "C7");
 });
+
+test("G2 y G3 (documentos Ceneval)", () => {
+  const R = require("../envios/reglas.js");
+  const base = {cenevalPagado: true, docLiga: "x", estado: "En plataforma", envios: []};
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "sinAbrir"}), "2026-12-16"), "G2");
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "abrio", envios: [{c: "G2", f: "2026-12-16"}]}), "2026-12-30"), null);
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "sinAbrir"}), "2027-02-20"), null);
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "sinAbrir", envios: [{c: "G2", f: "2026-12-16"}]}), "2027-03-20"), "G2");
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "periodo", docPeriodo: "p1"}), "2027-01-20"), null);
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "periodo", docPeriodo: "p1"}), "2027-01-27"), "G3");
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "periodo", docPeriodo: "p1", envios: [{c: "G3", f: "2027-01-27"}]}), "2027-02-01"), null);
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "listo"}), "2027-01-27"), null);
+  assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "sinAbrir", docLiga: ""}), "2026-12-16"), null);
+});

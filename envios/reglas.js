@@ -101,6 +101,42 @@
     return grupos;
   }
 
+  // Registro al examen de quienes compraron Ceneval (G2 y G3). Las fechas son de 2027:
+  // invitación = 4 semanas antes de abrir el registro; plazo = 2 semanas antes de que cierre.
+  const PERIODOS_DOC = [
+    {id: "p1", invitacion: "2026-12-15", plazo: "2027-02-02"},
+    {id: "p2", invitacion: "2027-03-16", plazo: "2027-05-04"},
+    {id: "p3", invitacion: "2027-07-27", plazo: "2027-09-14"}
+  ];
+  function masDias(f, n){ const d = new Date(f + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function documentosCeneval(p, hoy){
+    if(p.noEscribir || !p.cenevalPagado || !p.docLiga) return null;
+    const envios = p.envios || [];
+    const ultimo = envios.length ? envios.slice().sort((a, b) => a.f < b.f ? -1 : 1).pop() : null;
+    if(ultimo && dias(ultimo.f, hoy) < 3) return null;
+    const est = p.docEstado;
+    // G3: eligió periodo y no ha terminado: desde 7 días antes del plazo.
+    if(est === "periodo" || est === "correcciones"){
+      const per = PERIODOS_DOC.find(x => x.id === p.docPeriodo);
+      if(per && hoy >= masDias(per.plazo, -7) && hoy <= per.plazo){
+        const desde = masDias(per.plazo, -7);
+        return envios.some(e => e.c === "G3" && e.f >= desde) ? null : "G3";
+      }
+      return null;
+    }
+    // G2: sin periodo elegido, desde la invitación de cada periodo hasta su plazo.
+    if(est === "sinAbrir" || est === "abrio"){
+      const per = PERIODOS_DOC.find(x => hoy >= x.invitacion && hoy <= x.plazo);
+      if(per) return envios.some(e => e.c === "G2" && e.f >= per.invitacion) ? null : "G2";
+    }
+    return null;
+  }
+  function agruparDocumentos(personas, hoy){
+    const grupos = {};
+    personas.forEach(p => { const c = documentosCeneval(p, hoy); if(c) (grupos[c] = grupos[c] || []).push(p); });
+    return grupos;
+  }
+
   function agrupar(personas, hoy){
     const grupos = {};
     personas.forEach(p => {
@@ -109,5 +145,5 @@
     });
     return grupos;
   }
-  return {CORREOS, correoQueToca, agrupar, campanaGeneracion, agruparGeneracion};
+  return {CORREOS, correoQueToca, agrupar, campanaGeneracion, agruparGeneracion, documentosCeneval, agruparDocumentos};
 });

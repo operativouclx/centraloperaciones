@@ -84,6 +84,10 @@
     const delFlujo = new Set(); Object.values(grupos).forEach(l => l.forEach(p => delFlujo.add(p)));
     const gen = R.agruparGeneracion(d.master.filter(p => !delFlujo.has(p)), hoy);
     Object.keys(gen).forEach(k => { grupos[k] = gen[k]; });
+    // Registro al examen (Ceneval): G2 y G3, solo para quien tiene liga de documentos.
+    const yaHoy = new Set(); Object.values(grupos).forEach(l => l.forEach(p => yaHoy.add(p)));
+    const docs = R.agruparDocumentos(d.master.filter(p => !yaHoy.has(p)), hoy);
+    Object.keys(docs).forEach(k => { grupos[k] = docs[k]; });
     const codigos = Object.keys(R.CORREOS).filter(c => grupos[c]);
     cont.innerHTML = "";
     cont.appendChild(el("p", {class: "muted"}, "Lo que toca hoy según las reglas. Nada se envía a participantes desde aquí."));

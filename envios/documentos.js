@@ -124,5 +124,25 @@
     try{ await cargar(); pintar(); }
     catch(e){ console.error(e); cuerpo.textContent = "No se pudieron cargar los datos: " + (e && e.message ? e.message : e); }
   }
-  root.DocumentosCeneval = {abrir, estadoDe, ESTADOS};
+  function baseUrl(){ try{ return localStorage.getItem("mp_docs_base") || BASE0; }catch(e){ return BASE0; } }
+  // Le pone a cada persona (sin guardarlo: propiedades no enumerables) su liga y su avance en documentos,
+  // para que las reglas de G2 y G3 puedan decidir quién recibe qué.
+  async function enriquecer(db, slug, master, emailDe){
+    const [a, b] = await Promise.all([db.collection("mp_invitaciones").where("curso", "==", slug).get(), db.collection("mp_estado").get()]);
+    const porCorreo = {};
+    a.forEach(x => { porCorreo[(x.data().email || "").toLowerCase()] = {id: x.id, inv: x.data()}; });
+    const ests = {}; b.forEach(x => { ests[x.id] = x.data(); });
+    const MAPA = {"Sin abrir": "sinAbrir", "Abrió la liga": "abrio", "Eligió periodo": "periodo", "En revisión": "revision", "Con correcciones": "correcciones", "Listo": "listo"};
+    const poner = (r, k, v) => Object.defineProperty(r, k, {value: v, writable: true, configurable: true, enumerable: false});
+    master.forEach(r => {
+      const x = porCorreo[String(emailDe(r) || "").trim().toLowerCase()];
+      poner(r, "cenevalPagado", true);
+      if(!x){ poner(r, "docEstado", "sinLiga"); return; }
+      const est = ests[x.id];
+      poner(r, "docEstado", MAPA[estadoDe(x.inv, est)] || "sinAbrir");
+      poner(r, "docPeriodo", (est && est.periodo) || x.inv.periodo || "");
+      poner(r, "docLiga", baseUrl() + "?t=" + x.id);
+    });
+  }
+  root.DocumentosCeneval = {abrir, estadoDe, ESTADOS, enriquecer, baseUrl};
 })(typeof window !== "undefined" ? window : globalThis);

@@ -21,9 +21,9 @@
 <script src="reporte/export-xlsx.js"></script>
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
-<script src="envios/reglas.js?v=5"></script>
-<script src="envios/ui.js?v=8"></script>
-<script src="envios/documentos.js?v=1"></script>
+<script src="envios/reglas.js?v=6"></script>
+<script src="envios/ui.js?v=9"></script>
+<script src="envios/documentos.js?v=2"></script>
 
 <style>
   :root{
@@ -4534,7 +4534,7 @@ const db = firebase.firestore();
     if(!app.masterReady){ alert("Espera a que termine de cargar el historial del curso."); return; }
     window.DocumentosCeneval.abrir({db, quien, slug: app.slug, nombreCurso: app.meta.displayName || app.slug, master: app.master, emailDe, nameParts, csvCelda});
   });
-  document.getElementById("btn-open-envios").addEventListener("click", () => {
+  document.getElementById("btn-open-envios").addEventListener("click", async () => {
     if(!app.slug || !app.meta) return;
     if(!app.masterReady){ alert("Espera a que termine de cargar el historial del curso."); return; }
     const familia = app.meta.familia || inferFamiliaLegacy(app.slug, app.meta.displayName) || app.meta.displayName || "";
@@ -4547,6 +4547,11 @@ const db = firebase.firestore();
       cerrar, el("h3", {class:"modal-title"}, [document.createTextNode("Brevo — " + (app.meta.displayName || app.slug))]), cuerpo
     ]));
     document.body.appendChild(fondo);
+    if(clienteDe(app.meta) === "alianza" && window.DocumentosCeneval){
+      cuerpo.textContent = "Cargando…";
+      try{ await window.DocumentosCeneval.enriquecer(db, app.slug, app.master, emailDe); }
+      catch(e){ console.warn("No se pudo leer el estado de documentos:", e); }
+    }
     const datos = {
       nombre: r => r.nombre || "",
       correo: emailDe,
@@ -4556,12 +4561,13 @@ const db = firebase.firestore();
       hoy: todayISO,
       idToken: () => auth.currentUser.getIdToken(),
       descargar(codigo, lista){
-        const lineas = ["EMAIL,NOMBRE,USUARIO,CONTRASENA"];
+        const conLiga = codigo === "G2" || codigo === "G3";
+        const lineas = [conLiga ? "EMAIL,NOMBRE,LIGA_DOCUMENTOS" : "EMAIL,NOMBRE,USUARIO,CONTRASENA"];
         lista.forEach(r => {
           const email = String(emailDe(r)).trim().toLowerCase();
           const np = nameParts(r);
           const nombre = [np.nombres, np.apellidos].map(x => (x || "").trim()).filter(Boolean).join(" ");
-          lineas.push([email, nombre, email, r.password || app.meta.passwordInicial || ""].map(csvCelda).join(","));
+          lineas.push((conLiga ? [email, nombre, r.docLiga || ""] : [email, nombre, email, r.password || app.meta.passwordInicial || ""]).map(csvCelda).join(","));
         });
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob(["\uFEFF" + lineas.join("\r\n") + "\r\n"], {type: "text/csv;charset=utf-8"}));
