@@ -525,6 +525,8 @@
             <button type="button" class="filter-chip" data-filter-key="madre" data-filter-value="p4">Finalizado (80%+)</button>
           </div>
           <button class="btn btn-ghost btn-small" data-download="madre">Descargar Excel</button>
+          <button class="btn btn-ghost btn-small" id="btn-panel-soa" type="button" title="CSV del admin del Panel SOA: ingreso, diagnóstico y simuladores de cada persona">Cargar Panel SOA (CSV)</button>
+          <input type="file" id="file-panel-soa" accept=".csv,.xlsx,.xls" class="hidden">
         </div>
         <div class="table-scroll"><table><thead></thead><tbody></tbody></table></div>
       </div>
@@ -3823,6 +3825,59 @@ const db = firebase.firestore();
     refrescarTodo();
     closeModal("modal-plataforma");
   }));
+
+
+  // ---------- Panel SOA (admin de Mi Prepa): ingreso, diagnóstico y simuladores ----------
+  // El CSV del admin trae a todas las personas del Panel. Se cruza por correo con la
+  // tabla madre del curso abierto y se guardan en cada persona: terminos (ya entró al
+  // Panel, donde acepta los términos), diagnostico, fechaDiagnostico, simuladores
+  // (intentos completados), simuladorPct y accesoPanel. Quien no aparece queda en
+  // false / 0: eso activa las reglas con Panel SOA (envios/reglas.js).
+  (function(){
+    const btn = document.getElementById("btn-panel-soa"), inp = document.getElementById("file-panel-soa");
+    if(!btn || !inp) return;
+    btn.addEventListener("click", () => { if(!app.slug){ alert("Abre primero un curso."); return; } inp.value = ""; inp.click(); });
+    const col = (headers, nombre) => headers.find(h => normalize(h) === normalize(nombre));
+    const si = v => normalize(v) === "si";
+    const num = v => { const n = parseFloat(String(v === null || v === undefined ? "" : v).replace("%", "")); return isNaN(n) ? 0 : n; };
+    inp.addEventListener("change", () => {
+      const file = inp.files[0]; if(!file) return;
+      readWorkbook(file, async wb => {
+        const {headers, rows} = sheetToRows(wb, wb.SheetNames[0], true);
+        const c = {correo: col(headers, "Correo"), entro: col(headers, "Ya entró a la plataforma"), diag: col(headers, "Diagnóstico contestado"),
+                   fdiag: col(headers, "Fecha del diagnóstico"), sim: col(headers, "Simulador: intentos completados"),
+                   pct: col(headers, "Simulador: % general"), acceso: col(headers, "Acceso a la plataforma")};
+        const falta = ["correo", "entro", "diag", "sim"].filter(k => !c[k]);
+        if(falta.length){ alert("Este archivo no parece el del admin del Panel SOA. Faltan columnas: " + falta.join(", ") + "."); return; }
+        const porCorreo = new Map();
+        rows.forEach(r => { const e = normalize(r[c.correo]); if(e) porCorreo.set(e, {email: e, r}); });
+        let enc = 0, conDiag = 0, conSim = 0, entraron = 0;
+        const master = app.master.map(rec => {
+          const s = buscarPorCorreos(porCorreo, rec, null);
+          const r = s ? s.r : null;
+          if(r){ enc++; }
+          const nuevo = Object.assign({}, rec, {
+            terminos: !!r && si(r[c.entro]),
+            diagnostico: !!r && si(r[c.diag]),
+            fechaDiagnostico: r && c.fdiag && r[c.fdiag] ? String(r[c.fdiag]) : "",
+            simuladores: r ? num(r[c.sim]) : 0,
+            simuladorPct: r && c.pct && r[c.pct] ? String(r[c.pct]) : "",
+            accesoPanel: r && c.acceso ? String(r[c.acceso] || "") : ""
+          });
+          if(nuevo.terminos) entraron++; if(nuevo.diagnostico) conDiag++; if(nuevo.simuladores >= 1) conSim++;
+          return nuevo;
+        });
+        const resumen = enc + " de " + master.length + " personas de la tabla madre están en el Panel SOA; " + entraron + " ya entraron, " + conDiag + " con diagnóstico y " + conSim + " con simulador. " + (rows.length - enc) + " del archivo no están en este curso (se ignoran).";
+        if(!confirm(resumen + "\n\nQuien no esté en el archivo queda sin términos ni diagnóstico.\n¿Guardar?")) return;
+        setSaveStatus("Guardando Panel SOA...");
+        const meta = Object.assign({}, app.meta, {updatedAt: nowISO(), lastPanelUpload: todayISO(), lastPanelFile: file.name});
+        const logEntry = {date: nowISO(), tipo: "Panel SOA", archivo: file.name, resumen, por: quien()};
+        const ok = await aplicarCarga({master, meta, lastRun: app.lastRun}, logEntry, []);
+        setSaveStatus("");
+        if(ok){ refrescarTodo(); alert("Listo. " + resumen); }
+      });
+    });
+  })();
 
   // ---------- Carga múltiple ----------
   // Maneja la pantalla de siempre, archivo por archivo: abre el curso, sube el

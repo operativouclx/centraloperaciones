@@ -19,7 +19,7 @@
 
   // ---- Enviados: lo que la central anotó + estadísticas de Brevo (si el puente está publicado) ----
   let cacheBrevo = null;
-  function codigoDeNombre(n){ const m = /\b(C\d+|E\d+|Q\d*|M\d+)\b/.exec(n || ""); return m ? m[1] : ""; }
+  function codigoDeNombre(n){ const m = /\b(C\d+|E\d+|Q\d*|M\d+|D1|S[12]|R7|K[1-4])\b/.exec(n || ""); return m ? m[1] : ""; }
   function pct(a, b){ return b ? (Math.round(a * 1000 / b) / 10).toLocaleString("es-MX") + " %" : "—"; }
 
   function panelEnviados(d){
@@ -80,6 +80,10 @@
   function pintar(cont, d){
     const hoy = d.hoy();
     const grupos = R.agrupar(d.master, hoy);
+    // Campaña única de la generación actual: no se repite con quien ya tiene correo del flujo hoy.
+    const delFlujo = new Set(); Object.values(grupos).forEach(l => l.forEach(p => delFlujo.add(p)));
+    const gen = R.agruparGeneracion(d.master.filter(p => !delFlujo.has(p)), hoy);
+    Object.keys(gen).forEach(k => { grupos[k] = gen[k]; });
     const codigos = Object.keys(R.CORREOS).filter(c => grupos[c]);
     cont.innerHTML = "";
     cont.appendChild(el("p", {class: "muted"}, "Lo que toca hoy según las reglas. Nada se envía a participantes desde aquí."));
