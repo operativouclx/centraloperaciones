@@ -67,3 +67,10 @@ test("campaña de la generación actual", () => {
   assert.strictEqual(campanaGeneracion(a({progreso: 30, envios: [{c: "K1", f: "2026-12-01"}]}), hoy), null);
   assert.strictEqual(campanaGeneracion(p({progreso: 30}), hoy), null);
 });
+
+test("Ceneval ya pagado: sin oferta de examen", () => {
+  const base = {terminos: true, diagnostico: true, cenevalPagado: true};
+  assert.strictEqual(tocaA(Object.assign({progreso: 82, simuladores: 1}, base)), null);
+  assert.strictEqual(tocaA(Object.assign({progreso: 82}, base)), "S1");
+  assert.strictEqual(tocaA(Object.assign({progreso: 100, simuladores: 1}, base)), "C7");
+});

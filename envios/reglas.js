@@ -7,6 +7,7 @@
     C1: "Bienvenida y accesos", C2: "Reenvío de acceso", C3: "Primera tarea (0%)",
     C4: "Arranque", C5: "A la mitad", E1: "Antes de Matemáticas", E2: "Examen Ceneval", E3: "Examen Ceneval (egresados)",
     C7: "Felicitación y encuesta", Q: "Quincenal", M1: "Mensual 1", M2: "Mensual 2", M3: "Mensual 3",
+    G1: "Infografía del examen", G2: "Invitación al periodo", G3: "Recordatorio de documentos", G4: "Corrige tu documento", G5: "Tu CREX", G6: "Resultados y certificado",
     D1: "Diagnóstico pendiente", S1: "Ya puedes presentar tu simulador", S2: "Te falta un simulador para terminar", R7: "Recordatorio de encuesta",
     K1: "Generación actual: haz tu diagnóstico", K2: "Generación actual: presenta tu simulador", K3: "Generación actual: te falta un simulador", K4: "Generación actual: cuéntanos tu experiencia"
   };
@@ -25,19 +26,21 @@
     const av = p.progreso || 0;
 
     const conAdmin = p.diagnostico !== undefined;
+    // Quien ya tiene el examen Ceneval pagado (compró el paquete): no se le ofrece el examen.
+    const pagado = !!p.cenevalPagado;
     if(conAdmin){
       const sim = p.simuladores || 0;
       const desde = c => { const e = envios.filter(x => x.c === c).pop(); return e ? dias(e.f, hoy) : null; };
       // Terminar = 100% de contenido y al menos un simulador. El simulador se abre al llegar a 80%.
       if(av >= 100 && sim >= 1){
-        if(!ya("E2") && !ya("E3")) return "E3";
+        if(!pagado && !ya("E2") && !ya("E3")) return "E3";
         if(p.encuesta) return null;
         if(!ya("C7")) return "C7";
         return !ya("R7") && desde("C7") >= 7 ? "R7" : null;
       }
       if(av >= 80){
         if(sim === 0 && !ya("S1")) return "S1";
-        if(!ya("E2")) return "E2";
+        if(!pagado && !ya("E2")) return "E2";
         if(sim === 0 && ya("S1") && !ya("S2") && desde("S1") >= 7) return "S2";
       }
       if(av >= 10 && av <= 15 && !ya("E1")) return "E1";
@@ -51,16 +54,16 @@
     // Momentos especiales: una sola vez.
     // Oferta del examen Ceneval antes de la encuesta: E2 al llegar a 80%; E3 (distinto) a quien ya terminó y no recibió E2.
     if(av >= 100 && !conAdmin){
-      if(!ya("E2") && !ya("E3")) return "E3";
+      if(!pagado && !ya("E2") && !ya("E3")) return "E3";
       return ya("C7") ? null : "C7";
     }
-    if(av >= 80 && !ya("E2") && !conAdmin) return "E2";
+    if(av >= 80 && !pagado && !ya("E2") && !conAdmin) return "E2";
     if(av >= 10 && av <= 15 && !ya("E1") && !conAdmin) return "E1";
 
     const nuevo = p.altaPlataforma && dias(p.altaPlataforma, hoy) <= 7;
     if(!ultimo){
       if(av === 0) return nuevo ? "C1" : "C3";
-      return av <= 25 ? "C4" : "C5";
+      return av <= 25 ? "C4" : av < 80 ? "C5" : null;
     }
     // Seis correos sin avanzar: uno al mes, rotando.
     const sinRespuesta = envios.filter(e => !p.avanceDesde || e.f > p.avanceDesde).length;
