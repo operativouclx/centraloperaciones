@@ -142,6 +142,7 @@ function plantillas(datos, prop) {
 // accion "moodle". op "prueba": lee el curso (nombre corto) y sus grupos. Solo lectura.
 // op "altas": usuarios [{email, nombre, apellido, password}], curso y grupo. Sin confirmar:true solo devuelve el plan.
 // Con confirmar:true crea a quien no existe, los matricula como estudiantes y los agrega al grupo.
+// op "reporte": avance (y encuesta) por tandas de quienes están en el grupo. Solo lectura.
 // op "matricular": ids [id de usuario en Moodle] -> matricula como estudiantes y los agrega al grupo.
 // Propiedad del script: MOODLE_TOKEN_<CLAVE> (ej. MOODLE_TOKEN_SALUD). Opcional MOODLE_URL_<CLAVE>.
 const MOODLE_SITIOS = { SALUD: 'https://campus.saludfinanciera.online' };
@@ -164,6 +165,52 @@ function moodle(datos, correo, prop) {
   }
   if (datos.op === 'prueba') {
     return { ok: true, curso: { id: curso.id, nombre: curso.fullname, corto: curso.shortname }, grupos: grupos.map(function (g) { return g.name; }) };
+  }
+  if (datos.op === 'reporte') {
+    // Avance (y respuestas de la encuesta, si se pide) de quienes están en el grupo. Por tandas: desde / limite.
+    const opt = { courseid: curso.id };
+    if (grupo) { opt['options[0][name]'] = 'groupid'; opt['options[0][value]'] = grupo.id; }
+    const crudo = ws('core_enrol_get_enrolled_users', opt) || [];
+    const lista = crudo.filter(function (u) { return !u.suspended && /@/.test(String(u.email || u.username || '')); });
+    if (datos.diagnostico) return { ok: true, crudo: crudo.length, conCorreo: lista.length };
+    const desde = Number(datos.desde || 0), limite = Math.min(Number(datos.limite || 60), 100);
+    const tanda = lista.slice(desde, desde + limite);
+    let quizId = null;
+    if (datos.encuesta) {
+      const qs = (ws('mod_quiz_get_quizzes_by_courses', { 'courseids[0]': curso.id }).quizzes || []).filter(function (q) { return new RegExp(datos.encuesta === true ? 'encuesta' : datos.encuesta, 'i').test(q.name); });
+      quizId = qs.length ? qs[0].id : null;
+    }
+    const limpia = function (h) { return String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim(); };
+    const filas = tanda.map(function (u) {
+      const f = { id: u.id, email: String(u.email || u.username).toLowerCase(), nombre: u.firstname || u.fullname || '', apellido: u.lastname || '', ultimoAcceso: u.lastaccess || 0 };
+      try {
+        const cs = ws('core_enrol_get_users_courses', { userid: u.id }) || [];
+        const c = cs.filter(function (x) { return x.id === curso.id; })[0];
+        f.avance = c && c.progress != null ? Math.round(c.progress) : 0; f.completado = !!(c && c.completed);
+      } catch (err) { f.error = 'avance: ' + err.message; }
+      if (quizId) {
+        try {
+          const ints = (ws('mod_quiz_get_user_attempts', { quizid: quizId, userid: u.id, status: 'finished' }).attempts || []);
+          if (ints.length) {
+            const rev = ws('mod_quiz_get_attempt_review', { attemptid: ints[ints.length - 1].id });
+            f.encuesta = (rev.questions || []).map(function (q) {
+              const h = String(q.html || '');
+              const mq = h.match(/class="qtext"[^>]*>([\s\S]*?)<\/div>\s*<div class="ablock|class="qtext"[^>]*>([\s\S]*?)<\/div>/);
+              const pregunta = limpia(mq ? (mq[1] || mq[2]) : h).slice(0, 300);
+              let resp = '';
+              h.split(/<input /).slice(1).forEach(function (p) {
+                if (/type="radio"/.test(p) && /checked="checked"/.test(p)) resp = limpia(p.replace(/^[^>]*>/, '').split(/<input |<\/label>|<\/div>\s*<\/div>/)[0]).replace(/^[a-z]\.\s*/i, '').slice(0, 200);
+              });
+              if (!resp) { const mt = h.match(/<textarea[^>]*>([\s\S]*?)<\/textarea>/) || h.match(/class="qtype_essay_response[^"]*"[^>]*>([\s\S]*?)<\/div>/); if (mt) resp = limpia(mt[1]).slice(0, 500); }
+              return { pregunta: pregunta, respuesta: resp };
+            });
+            f.encuestaNota = rev.grade;
+          } else { f.encuesta = null; }
+        } catch (err) { f.error = (f.error || '') + ' encuesta: ' + err.message; }
+      }
+      return f;
+    });
+    return { ok: true, total: lista.length, desde: desde, devueltos: filas.length, encuestaQuiz: quizId, filas: filas };
   }
   if (datos.op === 'matricular') {
     const ids = (datos.ids || []).map(Number).filter(Boolean);
