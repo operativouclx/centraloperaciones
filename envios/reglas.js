@@ -70,9 +70,9 @@
       if(av === 0) return nuevo ? "C1" : "C3";
       return av <= 25 ? "C4" : av < 80 ? "C5" : null;
     }
-    // Seis correos sin avanzar: uno al mes, rotando.
+    // Tres correos seguidos sin avanzar: uno al mes, rotando (cuida el tope de créditos de Brevo).
     const sinRespuesta = envios.filter(e => !p.avanceDesde || e.f > p.avanceDesde).length;
-    if(sinRespuesta >= 6){
+    if(sinRespuesta >= 3){
       if(desdeUltimo < 30) return null;
       const mensuales = envios.filter(e => e.c[0] === "M").length;
       return "M" + (mensuales % 3 + 1);

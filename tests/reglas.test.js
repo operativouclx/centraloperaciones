@@ -28,9 +28,12 @@ test("ritmo: 3 días mínimo, reenvío a los 7 y quincenal a los 15", () => {
   assert.strictEqual(toca({envios: [{c: "C1", f: "2026-12-07"}]}), "C2");
   assert.strictEqual(toca({progreso: 50, avanceDesde: "2026-12-10", envios: [{c: "C5", f: "2026-11-29"}]}), "Q");
 });
-test("seis correos sin avanzar pasan a mensual", () => {
-  const envios = [1, 2, 3, 4, 5, 6].map(i => ({c: "Q", f: "2026-0" + i + "-01"}));
-  assert.strictEqual(toca({avanceDesde: "2025-12-01", envios}), "M1");
+test("tres correos seguidos sin avanzar pasan a mensual", () => {
+  const tres = [{c: "C3", f: "2026-10-10"}, {c: "Q", f: "2026-10-25"}, {c: "Q", f: "2026-11-10"}];
+  assert.strictEqual(toca({avanceDesde: "2025-12-01", envios: tres}), "M1");
+  const reciente = [{c: "C3", f: "2026-10-10"}, {c: "Q", f: "2026-10-25"}, {c: "Q", f: "2026-12-01"}];
+  assert.strictEqual(toca({avanceDesde: "2025-12-01", envios: reciente}), null);
+  assert.strictEqual(toca({avanceDesde: "2025-12-01", envios: tres.slice(0, 2)}), "Q");
 });
 test("quien terminó no recibe más", () => {
   assert.strictEqual(toca({progreso: 100, envios: [{c: "E2", f: "2026-09-30"}, {c: "C7", f: "2026-10-01"}]}), null);
