@@ -4910,7 +4910,7 @@ const db = firebase.firestore();
       renderHistorial();
       renderDashboard(app.meta.stats);
       closeModal("modal-nps");
-      try{ await marcarEncuesta(rows); }catch(e){ console.error("No se pudo marcar quién contestó la encuesta:", e); }
+      try{ await marcarEncuesta(rows, nameCol); }catch(e){ console.error("No se pudo marcar quién contestó la encuesta:", e); }
     }catch(err){
       console.error("No se pudo guardar el NPS:", err);
       setSaveStatus("");
@@ -4924,23 +4924,40 @@ const db = firebase.firestore();
   // La encuesta de satisfacción también dice quién ya contestó: si el archivo trae una
   // columna de correo, esas personas quedan con encuesta = true en la tabla madre
   // (y las demás en false). Con eso C7 y R7 saben a quién no escribirle.
-  async function marcarEncuesta(rows){
+  async function marcarEncuesta(rows, nameCol){
     if(!rows.length || !app.masterReady) return;
     const colCorreo = Object.keys(rows[0]).find(h => /correo|e-?mail/i.test(h));
-    if(!colCorreo){
-      alert("El NPS quedó guardado, pero este archivo no trae una columna de correo, así que no se pudo marcar quién ya contestó la encuesta. Si exportas la encuesta con el correo de cada persona, vuelve a subirla.");
+    const nom = v => normalize(String(v || "")).replace(/\s+/g, " ").trim();
+    let master, marcadas = 0, total = 0, por = "correo";
+    if(colCorreo){
+      const contestaron = new Map();
+      rows.forEach(r => { const e = normalize(r[colCorreo]); if(e) contestaron.set(e, {email: e}); });
+      total = contestaron.size;
+      master = app.master.map(rec => {
+        const s = buscarPorCorreos(contestaron, rec, null);
+        if(s) marcadas++;
+        return Object.assign({}, rec, {encuesta: !!s});
+      });
+    }else if(nameCol && rows[0] && (nameCol in rows[0])){
+      // Sin correo en el archivo: se cruza por nombre completo, y solo cuenta si el nombre
+      // es único en la tabla madre (si dos personas se llaman igual no se marca a ninguna).
+      por = "nombre";
+      const cuenta = new Map();
+      app.master.forEach(rec => { const n = nom(rec.nombre || ((rec.nombres || "") + " " + (rec.apellidos || ""))); if(n) cuenta.set(n, (cuenta.get(n) || 0) + 1); });
+      const contestaron = new Set(rows.map(r => nom(r[nameCol])).filter(Boolean));
+      total = contestaron.size;
+      master = app.master.map(rec => {
+        const n = nom(rec.nombre || ((rec.nombres || "") + " " + (rec.apellidos || "")));
+        const si = !!n && contestaron.has(n) && cuenta.get(n) === 1;
+        if(si) marcadas++;
+        return Object.assign({}, rec, {encuesta: si});
+      });
+    }else{
+      alert("El NPS quedó guardado, pero este archivo no trae correo ni nombre de cada persona, así que no se pudo marcar quién ya contestó la encuesta.");
       return;
     }
-    const contestaron = new Map();
-    rows.forEach(r => { const e = normalize(r[colCorreo]); if(e) contestaron.set(e, {email: e}); });
-    let marcadas = 0;
-    const master = app.master.map(rec => {
-      const s = buscarPorCorreos(contestaron, rec, null);
-      if(s) marcadas++;
-      return Object.assign({}, rec, {encuesta: !!s});
-    });
     const meta = Object.assign({}, app.meta, {updatedAt: nowISO()});
-    const logEntry = {date: nowISO(), tipo: "Encuesta", archivo: app.pending.nps ? app.pending.nps.fileName : "", resumen: marcadas + " de " + contestaron.size + " correos de la encuesta están en la tabla madre; quedan marcados como que contestaron.", por: quien()};
+    const logEntry = {date: nowISO(), tipo: "Encuesta", archivo: app.pending.nps ? app.pending.nps.fileName : "", resumen: marcadas + " de " + total + " personas de la encuesta (cruzadas por " + por + ") están en la tabla madre; quedan marcadas como que contestaron.", por: quien()};
     const ok = await aplicarCarga({master, meta, lastRun: app.lastRun}, logEntry, []);
     if(ok){ refrescarTodo(); alert(logEntry.resumen); }
   }
