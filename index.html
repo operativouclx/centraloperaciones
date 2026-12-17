@@ -4542,6 +4542,8 @@ const db = firebase.firestore();
     const datos = {
       nombre: r => r.nombre || "",
       correo: emailDe,
+      db, quien,
+      variante: clienteDe(app.meta) === "alianza" ? "ceneval" : "soa",
       master: app.master,
       hoy: todayISO,
       idToken: () => auth.currentUser.getIdToken(),
@@ -4908,6 +4910,7 @@ const db = firebase.firestore();
       renderHistorial();
       renderDashboard(app.meta.stats);
       closeModal("modal-nps");
+      try{ await marcarEncuesta(rows); }catch(e){ console.error("No se pudo marcar quién contestó la encuesta:", e); }
     }catch(err){
       console.error("No se pudo guardar el NPS:", err);
       setSaveStatus("");
@@ -4916,6 +4919,31 @@ const db = firebase.firestore();
       btn.disabled = false; btn.textContent = "Calcular NPS";
     }
   });
+
+
+  // La encuesta de satisfacción también dice quién ya contestó: si el archivo trae una
+  // columna de correo, esas personas quedan con encuesta = true en la tabla madre
+  // (y las demás en false). Con eso C7 y R7 saben a quién no escribirle.
+  async function marcarEncuesta(rows){
+    if(!rows.length || !app.masterReady) return;
+    const colCorreo = Object.keys(rows[0]).find(h => /correo|e-?mail/i.test(h));
+    if(!colCorreo){
+      alert("El NPS quedó guardado, pero este archivo no trae una columna de correo, así que no se pudo marcar quién ya contestó la encuesta. Si exportas la encuesta con el correo de cada persona, vuelve a subirla.");
+      return;
+    }
+    const contestaron = new Map();
+    rows.forEach(r => { const e = normalize(r[colCorreo]); if(e) contestaron.set(e, {email: e}); });
+    let marcadas = 0;
+    const master = app.master.map(rec => {
+      const s = buscarPorCorreos(contestaron, rec, null);
+      if(s) marcadas++;
+      return Object.assign({}, rec, {encuesta: !!s});
+    });
+    const meta = Object.assign({}, app.meta, {updatedAt: nowISO()});
+    const logEntry = {date: nowISO(), tipo: "Encuesta", archivo: app.pending.nps ? app.pending.nps.fileName : "", resumen: marcadas + " de " + contestaron.size + " correos de la encuesta están en la tabla madre; quedan marcados como que contestaron.", por: quien()};
+    const ok = await aplicarCarga({master, meta, lastRun: app.lastRun}, logEntry, []);
+    if(ok){ refrescarTodo(); alert(logEntry.resumen); }
+  }
 
   function npsRows(){
     return (app.meta && app.meta.nps && app.meta.nps.comentarios) || [];

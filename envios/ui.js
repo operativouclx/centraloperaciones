@@ -77,7 +77,7 @@
   }
 
   // Pinta los correos de hoy.
-  function pintar(cont, d){
+  function pintarHoy(cont, d){
     const hoy = d.hoy();
     const grupos = R.agrupar(d.master, hoy);
     // Campaña única de la generación actual: no se repite con quien ya tiene correo del flujo hoy.
@@ -136,6 +136,125 @@
       const j = await r.json();
       alert(j.ok ? "Prueba enviada a " + j.para : "No se envió: " + j.error);
     }catch(err){ alert("No se pudo conectar: " + err.message); }
+  }
+
+
+  // ---- Plantillas: ver y modificar el HTML de cada correo ----
+  // El original vive en envios/correos/mp-<código>.html. Lo modificado se guarda en Firestore
+  // (plantillas_correo/<código>) y manda sobre el original. Los enlaces del Panel SOA, de Ceneval
+  // y de la encuesta se guardan aparte (plantillas_correo/_enlaces) y reemplazan los marcadores
+  // [[ENLACE_PANEL]] y [[ENLACE_ENCUESTA]] al copiar el HTML.
+  const CON_ARCHIVO = ["C3", "C4", "C5", "E1", "E2", "E3", "D1", "S1", "S2", "R7", "K1", "K2", "K3", "K4"];
+  const ENLACES0 = {panelSoa: "", panelCeneval: "https://miprepa.online/login", encuestaSoa: "", encuestaCeneval: ""};
+  async function copiar(texto){
+    try{ await navigator.clipboard.writeText(texto); return true; }
+    catch(e){ const ta = el("textarea", {style: "position:fixed;left:-999px"}); ta.value = texto; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; }
+  }
+  function panelPlantillas(cont, d){
+    cont.innerHTML = "";
+    const col = d.db.collection("plantillas_correo");
+    const estado = {codigo: CON_ARCHIVO[0], variante: d.variante || "soa", enlaces: Object.assign({}, ENLACES0), original: "", guardado: null};
+    const lado = el("div", {style: "display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;"});
+    const izq = el("div", {style: "flex:1 1 420px;min-width:300px;"}), der = el("div", {style: "flex:1 1 420px;min-width:300px;"});
+    const barra = el("div", {class: "quick-filters", style: "margin-bottom:10px;"});
+    const campo = el("textarea", {style: "width:100%;height:360px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;box-sizing:border-box;", spellcheck: "false"});
+    const vista = el("iframe", {style: "width:100%;height:520px;border:1px solid #c9d2e0;border-radius:8px;background:#fff;"});
+    const aviso = el("span", {class: "muted", style: "margin-left:8px;"}, "");
+    const pestana = {};
+
+    function conEnlaces(html){
+      const e = estado.enlaces, soa = estado.variante === "soa";
+      return html.split("[[ENLACE_PANEL]]").join(soa ? e.panelSoa : e.panelCeneval)
+                 .split("[[ENLACE_ENCUESTA]]").join(soa ? e.encuestaSoa : e.encuestaCeneval);
+    }
+    function ejemplo(html){
+      return conEnlaces(html).split("{{ contact.NOMBRE }}").join("Ceci")
+        .split("{{ contact.USUARIO }}").join("ceci@correo.com").split("{{ contact.CONTRASENA }}").join("Miprepa-26");
+    }
+    function pintarVista(){ vista.srcdoc = ejemplo(campo.value); }
+    campo.addEventListener("input", () => { clearTimeout(campo._t); campo._t = setTimeout(pintarVista, 300); });
+    function asunto(html){ const m = /<!-- Asunto: (.*?) -->/.exec(html); return m ? m[1] : ""; }
+
+    async function abrir(codigo){
+      estado.codigo = codigo; aviso.textContent = "Cargando...";
+      barra.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.codigo === codigo));
+      try{
+        const r = await fetch("./envios/correos/mp-" + codigo.toLowerCase() + ".html", {cache: "no-store"});
+        estado.original = r.ok ? await r.text() : "";
+        const snap = await col.doc(codigo).get();
+        estado.guardado = snap.exists ? snap.data() : null;
+        campo.value = estado.guardado ? estado.guardado.html : estado.original;
+        aviso.textContent = estado.guardado ? "Versión modificada (guardada " + String(estado.guardado.fecha || "").slice(0, 10) + ")" : "Versión original";
+      }catch(err){ aviso.textContent = "No se pudo cargar: " + err.message; }
+      pintarVista();
+    }
+    CON_ARCHIVO.forEach(c => {
+      const b = boton(c + " · " + (R.CORREOS[c] || c), () => abrir(c)); b.className = "filter-chip"; b.dataset.codigo = c; barra.appendChild(b);
+    });
+    const acciones = el("div", {class: "table-toolbar", style: "margin:8px 0;"}, [
+      boton("Guardar cambios", async () => {
+        try{
+          await col.doc(estado.codigo).set({html: campo.value, fecha: new Date().toISOString(), por: d.quien()});
+          estado.guardado = {html: campo.value, fecha: new Date().toISOString()}; aviso.textContent = "Guardado";
+        }catch(err){ alert("No se pudo guardar: " + err.message); }
+      }, "btn-primary"),
+      boton("Copiar HTML para Brevo", async () => {
+        const sin = /\[\[ENLACE_(PANEL|ENCUESTA)\]\]/.test(campo.value) && /href=""/.test(conEnlaces(campo.value));
+        if(sin && !confirm("Falta un enlace de este correo (Panel o encuesta) para la variante elegida. ¿Copiar de todos modos?")) return;
+        aviso.textContent = (await copiar(conEnlaces(campo.value))) ? "HTML copiado. Pégalo en Brevo (editor de código)." : "No se pudo copiar";
+      }),
+      boton("Copiar asunto", async () => { aviso.textContent = (await copiar(asunto(campo.value))) ? "Asunto copiado: " + asunto(campo.value) : "No se pudo copiar"; }),
+      boton("Restaurar original", async () => {
+        if(!estado.guardado || !confirm("Se descarta tu versión guardada y vuelve la original.")) return;
+        await col.doc(estado.codigo).delete(); estado.guardado = null; campo.value = estado.original; aviso.textContent = "Versión original"; pintarVista();
+      }),
+      aviso
+    ]);
+    // Enlaces por variante
+    const sel = el("select", {}, [el("option", {value: "soa"}, "Santander Open Academy"), el("option", {value: "ceneval"}, "Mi Prepa con Ceneval")]);
+    sel.value = estado.variante;
+    sel.addEventListener("change", () => { estado.variante = sel.value; pintarVista(); });
+    const campos = {};
+    function inp(k, etiqueta){
+      const i = el("input", {type: "url", placeholder: "https://", style: "width:100%;box-sizing:border-box;"});
+      campos[k] = i;
+      return el("label", {style: "display:block;margin-bottom:6px;font-size:13px;"}, [etiqueta, i]);
+    }
+    const form = el("div", {class: "panel-note teal", style: "margin-bottom:12px;"}, [
+      el("strong", {}, "Enlaces de los correos"),
+      el("div", {style: "margin:6px 0;"}, ["Vista y copia para: ", sel]),
+      inp("panelSoa", "Panel SOA (Santander Open Academy)"), inp("panelCeneval", "Plataforma de Mi Prepa con Ceneval"),
+      inp("encuestaSoa", "Encuesta de satisfacción (Santander)"), inp("encuestaCeneval", "Encuesta de satisfacción (Ceneval)"),
+      boton("Guardar enlaces", async () => {
+        Object.keys(campos).forEach(k => { estado.enlaces[k] = campos[k].value.trim(); });
+        try{ await col.doc("_enlaces").set(estado.enlaces); aviso.textContent = "Enlaces guardados"; pintarVista(); }
+        catch(err){ alert("No se pudieron guardar: " + err.message); }
+      }, "btn-primary")
+    ]);
+    izq.appendChild(form); izq.appendChild(barra); izq.appendChild(acciones); izq.appendChild(campo);
+    der.appendChild(el("p", {class: "muted"}, "Así se ve con datos de ejemplo. C1, C2, C7, Q y M1 a M3 viven solo en Brevo y se editan allá."));
+    der.appendChild(vista);
+    lado.appendChild(izq); lado.appendChild(der); cont.appendChild(lado);
+    col.doc("_enlaces").get().then(s => {
+      if(s.exists) Object.assign(estado.enlaces, s.data());
+      Object.keys(campos).forEach(k => { campos[k].value = estado.enlaces[k] || ""; });
+      abrir(estado.codigo);
+    }).catch(() => abrir(estado.codigo));
+  }
+
+  function pintar(cont, d){
+    cont.innerHTML = "";
+    const nav = el("div", {class: "quick-filters", style: "margin-bottom:14px;"});
+    const sub = el("div", {});
+    const bHoy = boton("Correos de hoy", () => ir("hoy")), bPl = boton("Plantillas", () => ir("plantillas"));
+    bHoy.className = "filter-chip"; bPl.className = "filter-chip";
+    nav.appendChild(bHoy); nav.appendChild(bPl);
+    function ir(v){
+      bHoy.classList.toggle("active", v === "hoy"); bPl.classList.toggle("active", v === "plantillas");
+      if(v === "hoy") pintarHoy(sub, d); else panelPlantillas(sub, d);
+    }
+    cont.appendChild(nav); cont.appendChild(sub);
+    ir("hoy");
   }
 
   root.EnviosUI = {pintar};
