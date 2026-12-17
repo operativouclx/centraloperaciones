@@ -167,21 +167,24 @@
 
   // HTML y asunto listos para enviar: la plantilla guardada en la central manda sobre la del repositorio.
   async function correoListo(codigo, d){
-    // Bienvenida y reenvío de acceso: se usa la plantilla de accesos que ya existe en Brevo para el curso.
-    if((codigo === "C1" || codigo === "C2") && d.plantillaAcceso){
+    const pre = d.prefijo || "mp";
+    const idDoc = pre === "mp" ? codigo : pre + "-" + codigo;
+    let html = null, asuntoBrevo = "";
+    try{ const sn = await d.db.collection("plantillas_correo").doc(idDoc).get(); if(sn.exists && sn.data().html) html = sn.data().html; }catch(e){}
+    // Bienvenida y accesos (C1): si no hay versión guardada en la central, se usa la plantilla de accesos que ya existe en Brevo para el curso.
+    if(!html && codigo === "C1" && d.plantillaAcceso){
       const r = await fetch(URL_PUENTE, {method: "POST", body: JSON.stringify({idToken: await d.idToken(), accion: "plantillas", id: d.plantillaAcceso})});
       const j = await r.json();
-      if(j.ok && j.html) return {html: j.html, asunto: j.asunto || "", sinLiga: false};
+      if(j.ok && j.html){ html = j.html; asuntoBrevo = j.asunto || ""; }
     }
     if(CON_ARCHIVO.indexOf(codigo) < 0) return null;
-    const pre = d.prefijo || "mp";
-    let html = null;
-    try{ const sn = await d.db.collection("plantillas_correo").doc(pre === "mp" ? codigo : pre + "-" + codigo).get(); if(sn.exists && sn.data().html) html = sn.data().html; }catch(e){}
     if(!html){ const r = await fetch("./envios/correos/" + pre + "-" + codigo.toLowerCase() + ".html?v=" + Date.now(), {cache: "no-store"}); if(!r.ok) return null; html = await r.text(); }
     const m = html.match(/<!--\s*Asunto:\s*([\s\S]*?)\s*-->/);
     const liga = d.liga || "";
-    const final = html.split("[[ENLACE_PANEL]]").join(liga).split("[[ENLACE_ENCUESTA]]").join(liga);
-    return {html: final, asunto: m ? m[1].trim() : "", sinLiga: !liga && /\[\[ENLACE_/.test(html)};
+    const curso = d.nombrePublico || "";
+    const fill = t => t.split("[[ENLACE_PANEL]]").join(liga).split("[[ENLACE_ENCUESTA]]").join(liga).split("[[CURSO]]").join(curso);
+    const final = fill(html);
+    return {html: final, asunto: fill(m ? m[1].trim() : asuntoBrevo), sinLiga: !liga && /\[\[ENLACE_/.test(html)};
   }
   async function enviarGrupo(codigo, lista, d, prueba){
     const c = await correoListo(codigo, d);
@@ -221,7 +224,7 @@
     // Todos los enlaces del correo (Panel, plataforma y la encuesta, que está dentro de la plataforma)
     // salen de la liga de plataforma que se pone en la pantalla principal de cada curso.
     function conEnlaces(html){
-      return html.split("[[ENLACE_PANEL]]").join(d.liga || "").split("[[ENLACE_ENCUESTA]]").join(d.liga || "");
+      return html.split("[[ENLACE_PANEL]]").join(d.liga || "").split("[[ENLACE_ENCUESTA]]").join(d.liga || "").split("[[CURSO]]").join(d.nombrePublico || "");
     }
     function ejemplo(html){
       return conEnlaces(html).split("{{ contact.NOMBRE }}").join("Ceci")
@@ -235,12 +238,19 @@
       estado.codigo = codigo; aviso.textContent = "Cargando...";
       barra.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.codigo === codigo));
       try{
-        const r = await fetch("./envios/correos/" + pre + "-" + codigo.toLowerCase() + ".html", {cache: "no-store"});
-        estado.original = r.ok ? await r.text() : "";
+        if(codigo === "C1" && d.plantillaAcceso){
+          // Plantilla de accesos del curso, tal como está en Brevo (solo lectura aquí; los cambios se guardan en la central).
+          const rb = await fetch(URL_PUENTE, {method: "POST", body: JSON.stringify({idToken: await d.idToken(), accion: "plantillas", id: d.plantillaAcceso})});
+          const jb = await rb.json();
+          estado.original = jb.ok && jb.html ? "<!-- Asunto: " + (jb.asunto || "") + " -->\n" + jb.html : "";
+        }else{
+          const r = await fetch("./envios/correos/" + pre + "-" + codigo.toLowerCase() + ".html", {cache: "no-store"});
+          estado.original = r.ok ? await r.text() : "";
+        }
         const snap = await col.doc(idDoc(codigo)).get();
         estado.guardado = snap.exists ? snap.data() : null;
         campo.value = estado.guardado ? estado.guardado.html : estado.original;
-        aviso.textContent = estado.guardado ? "Versión modificada (guardada " + String(estado.guardado.fecha || "").slice(0, 10) + ")" : "Versión original";
+        aviso.textContent = estado.guardado ? "Versión modificada (guardada " + String(estado.guardado.fecha || "").slice(0, 10) + ")" : (codigo === "C1" && d.plantillaAcceso ? "Plantilla de accesos de Brevo" : "Versión original");
       }catch(err){ aviso.textContent = "No se pudo cargar: " + err.message; }
       pintarVista();
     }

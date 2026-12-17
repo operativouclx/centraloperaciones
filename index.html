@@ -22,7 +22,7 @@
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
 <script src="envios/reglas.js?v=7"></script>
-<script src="envios/ui.js?v=13"></script>
+<script src="envios/ui.js?v=14"></script>
 <script src="envios/documentos.js?v=2"></script>
 
 <style>
@@ -4539,10 +4539,13 @@ const db = firebase.firestore();
     if(!app.masterReady){ alert("Espera a que termine de cargar el historial del curso."); return; }
     const familia = app.meta.familia || inferFamiliaLegacy(app.slug, app.meta.displayName) || app.meta.displayName || "";
     const fam = squash(familia);
+    const esMP = fam.startsWith("miprepa");
     const esMT = fam.startsWith("matematicamente");
-    if(!fam.startsWith("miprepa") && !esMT){ alert("Por ahora los correos están definidos solo para Mi Prepa y Matemáticamente."); return; }
-    // Matemáticamente: curso sin Ceneval ni simulador. Perfil "curso" en las reglas y correos mt-*.
-    if(esMT) app.master.forEach(r => { if(r.perfil !== "curso") Object.defineProperty(r, "perfil", {value: "curso", enumerable: false, configurable: true, writable: true}); });
+    // Cursos de Santander Open Academy que no son Mi Prepa: UX general (perfil "curso", correos gn-*); Matemáticamente tiene los suyos (mt-*).
+    const esGN = !esMP && !esMT && clienteDe(app.meta) === "soa";
+    if(!esMP && !esMT && !esGN){ alert("Por ahora los correos están definidos para Mi Prepa y los cursos de Santander Open Academy."); return; }
+    if(esMT || esGN) app.master.forEach(r => { if(r.perfil !== "curso") Object.defineProperty(r, "perfil", {value: "curso", enumerable: false, configurable: true, writable: true}); });
+    const nombreBase = String(app.meta.familia || app.meta.displayName || app.slug).replace(/\s+G\d+$/i, "").replace(/^(vocaacci[oó]n).*$/i, "VocaAcción").trim();
     const fondo = el("div", {class:"modal-overlay"});
     const cuerpo = el("div");
     const cerrar = el("button", {type:"button", class:"modal-close"}, [document.createTextNode("×")]);
@@ -4561,8 +4564,9 @@ const db = firebase.firestore();
       correo: emailDe,
       db, quien,
       liga: normalizarLiga(app.meta.ligaPlataforma) || "",
-      prefijo: esMT ? "mt" : "mp",
-      codigosCurso: esMT ? ["C1", "C2", "C3", "C4", "C5", "F1", "C7", "Q", "M1", "M2", "M3"] : null,
+      prefijo: esMT ? "mt" : esGN ? "gn" : "mp",
+      nombrePublico: nombreBase,
+      codigosCurso: (esMT || esGN) ? ["C1", "C2", "C3", "C4", "C5", "F1", "C7", "Q", "M1", "M2", "M3"] : null,
       master: app.master,
       hoy: todayISO,
       idToken: () => auth.currentUser.getIdToken(),
