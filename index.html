@@ -21,8 +21,8 @@
 <script src="reporte/export-xlsx.js"></script>
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
-<script src="envios/reglas.js?v=6"></script>
-<script src="envios/ui.js?v=12"></script>
+<script src="envios/reglas.js?v=7"></script>
+<script src="envios/ui.js?v=13"></script>
 <script src="envios/documentos.js?v=2"></script>
 
 <style>
@@ -4538,7 +4538,11 @@ const db = firebase.firestore();
     if(!app.slug || !app.meta) return;
     if(!app.masterReady){ alert("Espera a que termine de cargar el historial del curso."); return; }
     const familia = app.meta.familia || inferFamiliaLegacy(app.slug, app.meta.displayName) || app.meta.displayName || "";
-    if(!squash(familia).startsWith("miprepa")){ alert("Por ahora los correos están definidos solo para Mi Prepa."); return; }
+    const fam = squash(familia);
+    const esMT = fam.startsWith("matematicamente");
+    if(!fam.startsWith("miprepa") && !esMT){ alert("Por ahora los correos están definidos solo para Mi Prepa y Matemáticamente."); return; }
+    // Matemáticamente: curso sin Ceneval ni simulador. Perfil "curso" en las reglas y correos mt-*.
+    if(esMT) app.master.forEach(r => { if(r.perfil !== "curso") Object.defineProperty(r, "perfil", {value: "curso", enumerable: false, configurable: true, writable: true}); });
     const fondo = el("div", {class:"modal-overlay"});
     const cuerpo = el("div");
     const cerrar = el("button", {type:"button", class:"modal-close"}, [document.createTextNode("×")]);
@@ -4557,6 +4561,8 @@ const db = firebase.firestore();
       correo: emailDe,
       db, quien,
       liga: normalizarLiga(app.meta.ligaPlataforma) || "",
+      prefijo: esMT ? "mt" : "mp",
+      codigosCurso: esMT ? ["C1", "C2", "C3", "C4", "C5", "F1", "C7", "Q", "M1", "M2", "M3"] : null,
       master: app.master,
       hoy: todayISO,
       idToken: () => auth.currentUser.getIdToken(),

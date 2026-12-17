@@ -174,9 +174,10 @@
       if(j.ok && j.html) return {html: j.html, asunto: j.asunto || "", sinLiga: false};
     }
     if(CON_ARCHIVO.indexOf(codigo) < 0) return null;
+    const pre = d.prefijo || "mp";
     let html = null;
-    try{ const sn = await d.db.collection("plantillas_correo").doc(codigo).get(); if(sn.exists && sn.data().html) html = sn.data().html; }catch(e){}
-    if(!html){ const r = await fetch("./envios/correos/mp-" + codigo.toLowerCase() + ".html?v=" + Date.now(), {cache: "no-store"}); if(!r.ok) return null; html = await r.text(); }
+    try{ const sn = await d.db.collection("plantillas_correo").doc(pre === "mp" ? codigo : pre + "-" + codigo).get(); if(sn.exists && sn.data().html) html = sn.data().html; }catch(e){}
+    if(!html){ const r = await fetch("./envios/correos/" + pre + "-" + codigo.toLowerCase() + ".html?v=" + Date.now(), {cache: "no-store"}); if(!r.ok) return null; html = await r.text(); }
     const m = html.match(/<!--\s*Asunto:\s*([\s\S]*?)\s*-->/);
     const liga = d.liga || "";
     const final = html.split("[[ENLACE_PANEL]]").join(liga).split("[[ENLACE_ENCUESTA]]").join(liga);
@@ -197,7 +198,7 @@
   // El original vive en envios/correos/mp-<código>.html. Lo modificado se guarda en Firestore
   // (plantillas_correo/<código>) y manda sobre el original. Los marcadores [[ENLACE_PANEL]] y
   // [[ENLACE_ENCUESTA]] se reemplazan con la liga de plataforma del curso al copiar o enviar.
-  const CON_ARCHIVO = ["C1", "C2", "C3", "C4", "C5", "C7", "Q", "M1", "M2", "M3", "E1", "E2", "E3", "D1", "S1", "S2", "R7", "K1", "K2", "K3", "K4", "G2", "G3"];
+  const CON_ARCHIVO = ["C1", "C2", "C3", "C4", "C5", "C7", "Q", "M1", "M2", "M3", "E1", "E2", "E3", "F1", "D1", "S1", "S2", "R7", "K1", "K2", "K3", "K4", "G2", "G3"];
   async function copiar(texto){
     try{ await navigator.clipboard.writeText(texto); return true; }
     catch(e){ const ta = el("textarea", {style: "position:fixed;left:-999px"}); ta.value = texto; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; }
@@ -205,7 +206,10 @@
   function panelPlantillas(cont, d){
     cont.innerHTML = "";
     const col = d.db.collection("plantillas_correo");
-    const estado = {codigo: CON_ARCHIVO[0], original: "", guardado: null};
+    const pre = d.prefijo || "mp";
+    const idDoc = c => pre === "mp" ? c : pre + "-" + c;
+    const lista = d.codigosCurso || CON_ARCHIVO;
+    const estado = {codigo: lista[0], original: "", guardado: null};
     const lado = el("div", {style: "display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;"});
     const izq = el("div", {style: "flex:1 1 420px;min-width:300px;"}), der = el("div", {style: "flex:1 1 420px;min-width:300px;"});
     const barra = el("div", {class: "quick-filters", style: "margin-bottom:10px;"});
@@ -231,22 +235,22 @@
       estado.codigo = codigo; aviso.textContent = "Cargando...";
       barra.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.codigo === codigo));
       try{
-        const r = await fetch("./envios/correos/mp-" + codigo.toLowerCase() + ".html", {cache: "no-store"});
+        const r = await fetch("./envios/correos/" + pre + "-" + codigo.toLowerCase() + ".html", {cache: "no-store"});
         estado.original = r.ok ? await r.text() : "";
-        const snap = await col.doc(codigo).get();
+        const snap = await col.doc(idDoc(codigo)).get();
         estado.guardado = snap.exists ? snap.data() : null;
         campo.value = estado.guardado ? estado.guardado.html : estado.original;
         aviso.textContent = estado.guardado ? "Versión modificada (guardada " + String(estado.guardado.fecha || "").slice(0, 10) + ")" : "Versión original";
       }catch(err){ aviso.textContent = "No se pudo cargar: " + err.message; }
       pintarVista();
     }
-    CON_ARCHIVO.forEach(c => {
+    lista.forEach(c => {
       const b = boton(c + " · " + (R.CORREOS[c] || c), () => abrir(c)); b.className = "filter-chip"; b.dataset.codigo = c; barra.appendChild(b);
     });
     const acciones = el("div", {class: "table-toolbar", style: "margin:8px 0;"}, [
       boton("Guardar cambios", async () => {
         try{
-          await col.doc(estado.codigo).set({html: campo.value, fecha: new Date().toISOString(), por: d.quien()});
+          await col.doc(idDoc(estado.codigo)).set({html: campo.value, fecha: new Date().toISOString(), por: d.quien()});
           estado.guardado = {html: campo.value, fecha: new Date().toISOString()}; aviso.textContent = "Guardado";
         }catch(err){ alert("No se pudo guardar: " + err.message); }
       }, "btn-primary"),
@@ -258,7 +262,7 @@
       boton("Copiar asunto", async () => { aviso.textContent = (await copiar(asunto(campo.value))) ? "Asunto copiado: " + asunto(campo.value) : "No se pudo copiar"; }),
       boton("Restaurar original", async () => {
         if(!estado.guardado || !confirm("Se descarta tu versión guardada y vuelve la original.")) return;
-        await col.doc(estado.codigo).delete(); estado.guardado = null; campo.value = estado.original; aviso.textContent = "Versión original"; pintarVista();
+        await col.doc(idDoc(estado.codigo)).delete(); estado.guardado = null; campo.value = estado.original; aviso.textContent = "Versión original"; pintarVista();
       }),
       aviso
     ]);

@@ -88,3 +88,15 @@ test("G2 y G3 (documentos Ceneval)", () => {
   assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "listo"}), "2027-01-27"), null);
   assert.equal(R.documentosCeneval(Object.assign({}, base, {docEstado: "sinAbrir", docLiga: ""}), "2026-12-16"), null);
 });
+
+test("curso sin Ceneval (Matemáticamente): F1 al 80% y C7 al 100%, sin E1/E2/E3", () => {
+  const c = o => correoQueToca(p(Object.assign({perfil: "curso"}, o)), hoy);
+  assert.strictEqual(c({}), "C3");
+  assert.strictEqual(c({progreso: 12}), "C4");
+  assert.strictEqual(c({progreso: 50}), "C5");
+  assert.strictEqual(c({progreso: 85}), "F1");
+  assert.strictEqual(c({progreso: 85, envios: [{c: "F1", f: "2026-12-01"}], avanceDesde: "2026-12-10"}), null);
+  assert.strictEqual(c({progreso: 100}), "C7");
+  assert.strictEqual(c({progreso: 100, encuesta: true}), null);
+  assert.strictEqual(c({altaPlataforma: "2026-12-12"}), "C1");
+});
