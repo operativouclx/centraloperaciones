@@ -139,6 +139,11 @@ function plantillas(datos, prop) {
 }
 
 // ---------- Puente con Moodle por servicios web (REST) ----------
+// accion "moodle". op "prueba": lee el curso (nombre corto) y sus grupos. Solo lectura.
+// op "altas": usuarios [{email, nombre, apellido, password}], curso y grupo. Sin confirmar:true solo devuelve el plan.
+// Con confirmar:true crea a quien no existe, los matricula como estudiantes y los agrega al grupo.
+// op "matricular": ids [id de usuario en Moodle] -> matricula como estudiantes y los agrega al grupo.
+// Propiedad del script: MOODLE_TOKEN_<CLAVE> (ej. MOODLE_TOKEN_SALUD). Opcional MOODLE_URL_<CLAVE>.
 const MOODLE_SITIOS = { SALUD: 'https://campus.saludfinanciera.online' };
 const MOODLE_MAX_ALTAS = 100;
 
@@ -160,6 +165,12 @@ function moodle(datos, correo, prop) {
   if (datos.op === 'prueba') {
     return { ok: true, curso: { id: curso.id, nombre: curso.fullname, corto: curso.shortname }, grupos: grupos.map(function (g) { return g.name; }) };
   }
+  if (datos.op === 'matricular') {
+    const ids = (datos.ids || []).map(Number).filter(Boolean);
+    if (!ids.length || ids.length > MOODLE_MAX_ALTAS) return { ok: false, error: 'ids inválidos' };
+    const errs = matricular(ws, ids, curso, grupo);
+    return { ok: !errs.length, matriculados: ids.length, errores: errs };
+  }
   if (datos.op !== 'altas') return { ok: false, error: 'Operación desconocida' };
 
   const gente = (datos.usuarios || []).map(function (u) {
@@ -168,10 +179,12 @@ function moodle(datos, correo, prop) {
   if (!gente.length) return { ok: false, error: 'No llegó ningún usuario' };
   if (gente.length > MOODLE_MAX_ALTAS) return { ok: false, error: 'Máximo ' + MOODLE_MAX_ALTAS + ' altas por corrida' };
 
-  const params = { field: 'email' };
-  gente.forEach(function (u, i) { params['values[' + i + ']'] = u.email; });
   const existentes = {};
-  (ws('core_user_get_users_by_field', params) || []).forEach(function (u) { existentes[String(u.email).toLowerCase()] = u.id; });
+  ['email', 'username'].forEach(function (campo) {
+    const params = { field: campo };
+    gente.forEach(function (u, i) { params['values[' + i + ']'] = u.email; });
+    (ws('core_user_get_users_by_field', params) || []).forEach(function (u) { existentes[String(u[campo]).toLowerCase()] = u.id; });
+  });
   const porCrear = gente.filter(function (u) { return !existentes[u.email]; });
   const plan = {
     curso: curso.shortname, grupo: grupo ? grupo.name : null, total: gente.length,
@@ -179,20 +192,25 @@ function moodle(datos, correo, prop) {
   };
   if (!datos.confirmar) return { ok: true, simulacion: true, plan: plan };
 
-  const errores = [];
   if (porCrear.length) {
     const p = {};
     porCrear.forEach(function (u, i) {
       p['users[' + i + '][username]'] = u.email; p['users[' + i + '][password]'] = u.password;
       p['users[' + i + '][firstname]'] = u.nombre; p['users[' + i + '][lastname]'] = u.apellido;
       p['users[' + i + '][email]'] = u.email; p['users[' + i + '][auth]'] = 'manual';
-      p['users[' + i + '][lang]'] = 'es_mx';
     });
     try {
       (ws('core_user_create_users', p) || []).forEach(function (u) { existentes[String(u.username).toLowerCase()] = u.id; });
     } catch (err) { return { ok: false, error: 'No se pudieron crear usuarios: ' + err.message, plan: plan }; }
   }
   const ids = gente.map(function (u) { return existentes[u.email]; }).filter(Boolean);
+  const errores = matricular(ws, ids, curso, grupo);
+  return { ok: !errores.length, creados: porCrear.length, matriculados: ids.length, sinId: gente.length - ids.length, errores: errores };
+}
+
+// Matricula como estudiantes (rol 5) y agrega al grupo. Devuelve la lista de errores.
+function matricular(ws, ids, curso, grupo) {
+  const errores = [];
   const pe = {};
   ids.forEach(function (id, i) { pe['enrolments[' + i + '][roleid]'] = 5; pe['enrolments[' + i + '][userid]'] = id; pe['enrolments[' + i + '][courseid]'] = curso.id; });
   try { ws('enrol_manual_enrol_users', pe); } catch (err) { errores.push('Matrícula: ' + err.message); }
@@ -201,16 +219,17 @@ function moodle(datos, correo, prop) {
     ids.forEach(function (id, i) { pg['members[' + i + '][groupid]'] = grupo.id; pg['members[' + i + '][userid]'] = id; });
     try { ws('core_group_add_group_members', pg); } catch (err) { errores.push('Grupo: ' + err.message); }
   }
-  return { ok: !errores.length, creados: porCrear.length, matriculados: ids.length, sinId: gente.length - ids.length, errores: errores };
+  return errores;
 }
 
+// Moodle rechaza los números sin comillas: todo valor va como texto.
 function moodleWs(base, token, fn, params) {
   const form = { wstoken: token, wsfunction: fn, moodlewsrestformat: 'json' };
-  Object.keys(params || {}).forEach(function (k) { form[k] = params[k]; });
+  Object.keys(params || {}).forEach(function (k) { form[k] = String(params[k]); });
   const r = UrlFetchApp.fetch(base + '/webservice/rest/server.php', { method: 'post', payload: form, muteHttpExceptions: true });
   const t = r.getContentText();
   let j;
   try { j = JSON.parse(t); } catch (e) { throw new Error('Moodle no devolvió JSON (' + r.getResponseCode() + ')'); }
-  if (j && j.exception) throw new Error(j.errorcode + ': ' + j.message);
+  if (j && j.exception) throw new Error(fn + ' → ' + j.errorcode + ': ' + j.message);
   return j;
 }
