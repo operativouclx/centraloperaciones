@@ -4543,7 +4543,7 @@ const db = firebase.firestore();
       nombre: r => r.nombre || "",
       correo: emailDe,
       db, quien,
-      variante: clienteDe(app.meta) === "alianza" ? "ceneval" : "soa",
+      liga: normalizarLiga(app.meta.ligaPlataforma) || "",
       master: app.master,
       hoy: todayISO,
       idToken: () => auth.currentUser.getIdToken(),

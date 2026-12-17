@@ -138,14 +138,12 @@
     }catch(err){ alert("No se pudo conectar: " + err.message); }
   }
 
-
+  // El original vive en envios/correos/mp-<código>.html. Lo modificado se guarda en Firestore (plantillas_correo/<código>) y manda sobre el original.
   // ---- Plantillas: ver y modificar el HTML de cada correo ----
   // El original vive en envios/correos/mp-<código>.html. Lo modificado se guarda en Firestore
-  // (plantillas_correo/<código>) y manda sobre el original. Los enlaces del Panel SOA, de Ceneval
-  // y de la encuesta se guardan aparte (plantillas_correo/_enlaces) y reemplazan los marcadores
+  // los marcadores [[ENLACE_PANEL]] y [[ENLACE_ENCUESTA]] al copiar el HTML.
   // [[ENLACE_PANEL]] y [[ENLACE_ENCUESTA]] al copiar el HTML.
   const CON_ARCHIVO = ["C3", "C4", "C5", "E1", "E2", "E3", "D1", "S1", "S2", "R7", "K1", "K2", "K3", "K4"];
-  const ENLACES0 = {panelSoa: "", panelCeneval: "https://miprepa.online/login", encuestaSoa: "", encuestaCeneval: ""};
   async function copiar(texto){
     try{ await navigator.clipboard.writeText(texto); return true; }
     catch(e){ const ta = el("textarea", {style: "position:fixed;left:-999px"}); ta.value = texto; document.body.appendChild(ta); ta.select(); const ok = document.execCommand("copy"); ta.remove(); return ok; }
@@ -153,7 +151,7 @@
   function panelPlantillas(cont, d){
     cont.innerHTML = "";
     const col = d.db.collection("plantillas_correo");
-    const estado = {codigo: CON_ARCHIVO[0], variante: d.variante || "soa", enlaces: Object.assign({}, ENLACES0), original: "", guardado: null};
+    const estado = {codigo: CON_ARCHIVO[0], original: "", guardado: null};
     const lado = el("div", {style: "display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;"});
     const izq = el("div", {style: "flex:1 1 420px;min-width:300px;"}), der = el("div", {style: "flex:1 1 420px;min-width:300px;"});
     const barra = el("div", {class: "quick-filters", style: "margin-bottom:10px;"});
@@ -162,10 +160,10 @@
     const aviso = el("span", {class: "muted", style: "margin-left:8px;"}, "");
     const pestana = {};
 
+    // Todos los enlaces del correo (Panel, plataforma y la encuesta, que está dentro de la plataforma)
+    // salen de la liga de plataforma que se pone en la pantalla principal de cada curso.
     function conEnlaces(html){
-      const e = estado.enlaces, soa = estado.variante === "soa";
-      return html.split("[[ENLACE_PANEL]]").join(soa ? e.panelSoa : e.panelCeneval)
-                 .split("[[ENLACE_ENCUESTA]]").join(soa ? e.encuestaSoa : e.encuestaCeneval);
+      return html.split("[[ENLACE_PANEL]]").join(d.liga || "").split("[[ENLACE_ENCUESTA]]").join(d.liga || "");
     }
     function ejemplo(html){
       return conEnlaces(html).split("{{ contact.NOMBRE }}").join("Ceci")
@@ -199,8 +197,8 @@
         }catch(err){ alert("No se pudo guardar: " + err.message); }
       }, "btn-primary"),
       boton("Copiar HTML para Brevo", async () => {
-        const sin = /\[\[ENLACE_(PANEL|ENCUESTA)\]\]/.test(campo.value) && /href=""/.test(conEnlaces(campo.value));
-        if(sin && !confirm("Falta un enlace de este correo (Panel o encuesta) para la variante elegida. ¿Copiar de todos modos?")) return;
+        const sin = /\[\[ENLACE_(PANEL|ENCUESTA)\]\]/.test(campo.value) && !d.liga;
+        if(sin && !confirm("Este curso no tiene liga de plataforma. Agrégala en la pantalla principal (+ agregar). ¿Copiar de todos modos?")) return;
         aviso.textContent = (await copiar(conEnlaces(campo.value))) ? "HTML copiado. Pégalo en Brevo (editor de código)." : "No se pudo copiar";
       }),
       boton("Copiar asunto", async () => { aviso.textContent = (await copiar(asunto(campo.value))) ? "Asunto copiado: " + asunto(campo.value) : "No se pudo copiar"; }),
@@ -210,36 +208,16 @@
       }),
       aviso
     ]);
-    // Enlaces por variante
-    const sel = el("select", {}, [el("option", {value: "soa"}, "Santander Open Academy"), el("option", {value: "ceneval"}, "Mi Prepa con Ceneval")]);
-    sel.value = estado.variante;
-    sel.addEventListener("change", () => { estado.variante = sel.value; pintarVista(); });
-    const campos = {};
-    function inp(k, etiqueta){
-      const i = el("input", {type: "url", placeholder: "https://", style: "width:100%;box-sizing:border-box;"});
-      campos[k] = i;
-      return el("label", {style: "display:block;margin-bottom:6px;font-size:13px;"}, [etiqueta, i]);
-    }
-    const form = el("div", {class: "panel-note teal", style: "margin-bottom:12px;"}, [
-      el("strong", {}, "Enlaces de los correos"),
-      el("div", {style: "margin:6px 0;"}, ["Vista y copia para: ", sel]),
-      inp("panelSoa", "Panel SOA (Santander Open Academy)"), inp("panelCeneval", "Plataforma de Mi Prepa con Ceneval"),
-      inp("encuestaSoa", "Encuesta de satisfacción (Santander)"), inp("encuestaCeneval", "Encuesta de satisfacción (Ceneval)"),
-      boton("Guardar enlaces", async () => {
-        Object.keys(campos).forEach(k => { estado.enlaces[k] = campos[k].value.trim(); });
-        try{ await col.doc("_enlaces").set(estado.enlaces); aviso.textContent = "Enlaces guardados"; pintarVista(); }
-        catch(err){ alert("No se pudieron guardar: " + err.message); }
-      }, "btn-primary")
+    const form = el("div", {class: d.liga ? "panel-note teal" : "panel-note amber", style: "margin-bottom:12px;"}, [
+      el("strong", {}, "Enlace de los correos: "),
+      d.liga ? el("a", {href: d.liga, target: "_blank", rel: "noopener noreferrer"}, d.liga) : "Este curso todavía no tiene liga de plataforma. Agrégala en la pantalla principal (+ agregar) y aparecerá aquí.",
+      el("div", {class: "muted", style: "margin-top:4px;"}, "Es la liga de plataforma de este curso. La encuesta de satisfacción está dentro de la plataforma, así que usa la misma.")
     ]);
     izq.appendChild(form); izq.appendChild(barra); izq.appendChild(acciones); izq.appendChild(campo);
     der.appendChild(el("p", {class: "muted"}, "Así se ve con datos de ejemplo. C1, C2, C7, Q y M1 a M3 viven solo en Brevo y se editan allá."));
     der.appendChild(vista);
     lado.appendChild(izq); lado.appendChild(der); cont.appendChild(lado);
-    col.doc("_enlaces").get().then(s => {
-      if(s.exists) Object.assign(estado.enlaces, s.data());
-      Object.keys(campos).forEach(k => { campos[k].value = estado.enlaces[k] || ""; });
-      abrir(estado.codigo);
-    }).catch(() => abrir(estado.codigo));
+    abrir(estado.codigo);
   }
 
   function pintar(cont, d){
