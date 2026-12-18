@@ -145,7 +145,7 @@ function plantillas(datos, prop) {
 // op "reporte": avance (y encuesta) por tandas de quienes están en el grupo. Solo lectura.
 // op "matricular": ids [id de usuario en Moodle] -> matricula como estudiantes y los agrega al grupo.
 // Propiedad del script: MOODLE_TOKEN_<CLAVE> (ej. MOODLE_TOKEN_SALUD). Opcional MOODLE_URL_<CLAVE>.
-const MOODLE_SITIOS = { SALUD: 'https://campus.saludfinanciera.online', UCLX: 'https://campus.uclx.media', MIPREPA: 'https://campus.miprepa.online' };
+const MOODLE_SITIOS = { SALUD: 'https://campus.saludfinanciera.online', UCLX: 'https://campus.uclx.media', MIPREPA: 'https://campus.miprepa.online', IBEROTECH: 'https://campus.iberotech.org' };
 const MOODLE_MAX_ALTAS = 100;
 
 function moodle(datos, correo, prop) {
