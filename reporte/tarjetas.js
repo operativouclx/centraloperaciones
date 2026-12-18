@@ -167,6 +167,7 @@
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
         '<div style="font-size:17px;font-weight:700;">' + esc(c.nombre) + '</div>' +
         '<div style="display:flex;gap:12px;flex-wrap:wrap;">' + fechaInput("cierreConvocatoria", c.cierre, "Cierra convocatoria") + fechaInput("finCurso", c.finCurso, "Fin del curso") + '</div></div>' +
+        '<div data-extra="1" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;"></div>' +
         '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' + tiles + '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">' +
         '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Correos esta semana</div>' + correos + '</div>' +
@@ -178,6 +179,7 @@
 
     api.render = function(box, cursos, ctx){
       box.innerHTML = cursos.map(c => tarjeta(c, ctx)).join("");
+      if(ctx.extras) box.querySelectorAll("[data-slug]").forEach(n => ctx.extras(n.getAttribute("data-slug"), n.querySelector("[data-extra]")));
       box.querySelectorAll("input[type=date]").forEach(inp => inp.addEventListener("change", () => {
         const slug = inp.closest("[data-slug]").getAttribute("data-slug");
         const campos = {}; campos[inp.getAttribute("data-k")] = inp.value || null;

@@ -2282,26 +2282,13 @@ const db = firebase.firestore();
       renderClienteResumen();
     }
   }
-  function pintarEstatusCursos(box, cli){
-    const cursos = app.coursesIndex.filter(c => {
-      if(c.archived || clienteDe(c) !== app.selectedCliente) return false;
-      if(app.selectedAnio == null) return true;
-      const anio = c.anio || inferAnioLegacy(c.slug, c.displayName);
-      return app.selectedAnio === SIN_ANIO ? !anio : anio === app.selectedAnio;
-    }).sort((a, b) => a.displayName.localeCompare(b.displayName));
-    if(!cursos.length) return;
-    const titulo = cli.label + " — convocatoria, operación y liga de plataforma" + (app.selectedAnio && app.selectedAnio !== SIN_ANIO ? " (" + app.selectedAnio + ")" : "");
-    box.appendChild(el("div", {style:"margin:18px 0 6px;font-weight:700;font-size:16px;"}, [document.createTextNode(titulo)]));
-    const tabla = el("table", {style:"border-collapse:collapse;width:100%;"});
-    const hr = el("tr");
-    ["Curso", "Convocatoria", "Operación", "Liga de plataforma"].forEach(t => hr.appendChild(el("th", {style:"text-align:left;padding:6px 10px;background:var(--teal);color:#fff;font-size:12.5px;"}, [document.createTextNode(t)])));
-    const thead = el("thead"); thead.appendChild(hr); tabla.appendChild(thead);
-    const tbody = el("tbody");
-    const celda = hijo => { const td = el("td", {style:"padding:6px 10px;border-bottom:1px solid var(--line-soft);font-size:13.5px;"}); if(hijo) td.appendChild(hijo); return td; };
-    const estatus = (c, campo) => {
+  function estatusEnTarjeta(slug, nodo){
+    const c = app.coursesIndex.find(x => x.slug === slug);
+    if(!c || !nodo) return;
+    const estatus = (campo, rotulo) => {
       const actual = c[campo] || "En progreso";
       const color = dashStatusColors(actual);
-      const boton = el("button", {type:"button", title:"Clic para cambiar", style:"font-size:12px;font-weight:600;padding:6px 12px;border:none;border-radius:100px;cursor:pointer;background:" + color.bg + ";color:" + color.fg}, [document.createTextNode(actual)]);
+      const boton = el("button", {type:"button", title:"Clic para cambiar", style:"font-size:12px;font-weight:600;padding:5px 12px;border:none;border-radius:100px;cursor:pointer;background:" + color.bg + ";color:" + color.fg}, [document.createTextNode(rotulo + ": " + actual)]);
       boton.addEventListener("click", () => {
         boton.disabled = true;
         const datos = {[campo]: actual === "Finalizada" ? "En progreso" : "Finalizada"};
@@ -2310,32 +2297,23 @@ const db = firebase.firestore();
       });
       return boton;
     };
-    cursos.forEach(c => {
-      const tr = el("tr");
-      const abrir = el("button", {type:"button", class:"btn-rename-course", title:"Abrir el curso"}, [document.createTextNode(c.displayName)]);
-      abrir.addEventListener("click", () => loadCourse(c.slug));
-      tr.appendChild(celda(abrir));
-      tr.appendChild(celda(estatus(c, "convocatoriaStatus")));
-      tr.appendChild(celda(estatus(c, "operacionStatus")));
-      const caja = el("div", {style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;"});
-      const liga = normalizarLiga(c.ligaPlataforma) || "";
-      if(liga) botonesLiga(caja, liga);
-      const editar = el("button", {type:"button", class:"btn-rename-course"}, [document.createTextNode(liga ? "✎ editar" : "+ agregar")]);
-      editar.addEventListener("click", () => {
-        const escrito = prompt("Liga de la plataforma de \"" + c.displayName + "\" (déjala vacía para quitarla):", c.ligaPlataforma || "");
-        if(escrito === null) return;
-        const nueva = normalizarLiga(escrito);
-        if(nueva === null){ alert("Esa liga no es una dirección web válida. Ejemplo: https://campus.ejemplo.com/curso"); return; }
-        guardarDatosCurso(c, {ligaPlataforma: nueva});
-      });
-      caja.appendChild(editar);
-      tr.appendChild(celda(caja));
-      tbody.appendChild(tr);
+    nodo.innerHTML = "";
+    const abrir = el("button", {type:"button", class:"btn-rename-course", title:"Abrir el curso"}, [document.createTextNode("Abrir curso →")]);
+    abrir.addEventListener("click", () => loadCourse(c.slug));
+    nodo.appendChild(abrir);
+    nodo.appendChild(estatus("convocatoriaStatus", "Convocatoria"));
+    nodo.appendChild(estatus("operacionStatus", "Operación"));
+    const liga = normalizarLiga(c.ligaPlataforma) || "";
+    if(liga) botonesLiga(nodo, liga);
+    const editar = el("button", {type:"button", class:"btn-rename-course"}, [document.createTextNode(liga ? "✎ editar liga" : "+ agregar liga")]);
+    editar.addEventListener("click", () => {
+      const escrito = prompt("Liga de la plataforma de \"" + c.displayName + "\" (déjala vacía para quitarla):", c.ligaPlataforma || "");
+      if(escrito === null) return;
+      const nueva = normalizarLiga(escrito);
+      if(nueva === null){ alert("Esa liga no es una dirección web válida. Ejemplo: https://campus.ejemplo.com/curso"); return; }
+      guardarDatosCurso(c, {ligaPlataforma: nueva});
     });
-    tabla.appendChild(tbody);
-    const wrap = el("div", {style:"overflow:auto;"});
-    wrap.appendChild(tabla);
-    box.appendChild(wrap);
+    nodo.appendChild(editar);
   }
 
   function renderClienteTabs(){
@@ -2473,8 +2451,7 @@ const db = firebase.firestore();
     const totales = document.createElement("div");
     box.appendChild(totales);
     renderTotalesCliente(totales, cli);
-    pintarEstatusCursos(box, cli);
-    box.classList.toggle("hidden", !box.querySelector("table"));
+    box.classList.toggle("hidden", !totales.innerHTML);
     renderTarjetasCliente();
   }
 
@@ -2497,8 +2474,13 @@ const db = firebase.firestore();
     if(!box) return;
     const cli = CLIENTES.find(c => c.id === app.selectedCliente);
     if(app.slug || !cli || !window.HomeTarjetas){ box.innerHTML = ""; return; }
-    const token = ++tarjetasToken, anio = new Date().getFullYear();
-    const lista = app.coursesIndex.filter(c => !c.archived && clienteDe(c) === app.selectedCliente && (c.anio || inferAnioLegacy(c.slug, c.displayName)) === anio)
+    const token = ++tarjetasToken, anio = (app.selectedAnio && app.selectedAnio !== SIN_ANIO) ? app.selectedAnio : new Date().getFullYear();
+    const lista = app.coursesIndex.filter(c => {
+      if(c.archived || clienteDe(c) !== app.selectedCliente) return false;
+      if(app.selectedAnio == null) return true;
+      const a = c.anio || inferAnioLegacy(c.slug, c.displayName);
+      return app.selectedAnio === SIN_ANIO ? !a : a === app.selectedAnio;
+    })
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
     if(!lista.length){ box.innerHTML = ""; return; }
     box.innerHTML = '<div style="font-size:13px;color:var(--ink-soft);margin:10px 0;">Armando tarjetas por curso…</div>';
@@ -2531,7 +2513,7 @@ const db = firebase.firestore();
         correos: cs.n ? cs : null, agosto: c.baseAgosto || null};
     }));
     if(token !== tarjetasToken) return;
-    HomeTarjetas.render(box, cursos, {hoy, guardar: async (slug, campos) => {
+    HomeTarjetas.render(box, cursos, {hoy, extras: (slug, nodo) => estatusEnTarjeta(slug, nodo), guardar: async (slug, campos) => {
       try{
         await courseDoc(slug).set(campos, {merge: true});
         const idx = app.coursesIndex.find(x => x.slug === slug); if(idx) Object.assign(idx, campos);
@@ -2566,16 +2548,9 @@ const db = firebase.firestore();
       tarjetas = kpi("Inscritos (total global)", r.insc.toLocaleString("es-MX"), null) + kpi("Tasa de término (total global)", f1(r.tasa) + "%", null) +
         kpi("NPS (total global)", r.npsScore === null ? "—" : signo(r.npsScore), null);
     }
-    const th = 'style="text-align:left;padding:6px 10px;background:var(--teal);color:#fff;font-size:12.5px;"', thr = 'style="text-align:right;padding:6px 10px;background:var(--teal);color:#fff;font-size:12.5px;"';
-    const td = 'style="padding:6px 10px;border-bottom:1px solid var(--line-soft);font-size:13.5px;"', tdr = 'style="padding:6px 10px;border-bottom:1px solid var(--line-soft);font-size:13.5px;text-align:right;"';
-    const filas = r.cursos.map(c => '<tr><td ' + td + '>' + escH(c.nombre) + '</td><td ' + tdr + '>' + c.insc.toLocaleString("es-MX") + '</td><td ' + tdr + '>' + c.ini.toLocaleString("es-MX") + '</td><td ' + tdr + '>' + c.fin.toLocaleString("es-MX") +
-      '</td><td ' + tdr + '>' + f1(c.tasa) + '%</td><td ' + tdr + '>' + (c.nps && c.nps.total ? signo(c.nps.score) + ' <span style="color:var(--ink-soft);font-size:12px;">(' + c.nps.total.toLocaleString("es-MX") + ' resp.)</span>' : '—') + '</td></tr>').join("");
-    const tot = 'style="padding:7px 10px;font-weight:700;background:var(--teal-bg);font-size:13.5px;"', totr = 'style="padding:7px 10px;font-weight:700;background:var(--teal-bg);font-size:13.5px;text-align:right;"';
     box.innerHTML = '<div style="margin:14px 0 6px;font-weight:700;font-size:16px;">' + escH(cli.label) + ' — totales ' + anio + '</div>' +
       '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px;">' + tarjetas + '</div>' +
-      '<div style="overflow:auto;"><table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Curso</th><th ' + thr + '>Inscritos</th><th ' + thr + '>Iniciaron</th><th ' + thr + '>Terminaron (≥80%)</th><th ' + thr + '>Tasa de término</th><th ' + thr + '>NPS</th></tr></thead><tbody>' + filas +
-      '<tr><td ' + tot + '>Total global</td><td ' + totr + '>' + r.insc.toLocaleString("es-MX") + '</td><td ' + totr + '>' + r.ini.toLocaleString("es-MX") + '</td><td ' + totr + '>' + r.fin.toLocaleString("es-MX") + '</td><td ' + totr + '>' + f1(r.tasa) + '%</td><td ' + totr + '>' + (r.npsScore === null ? "—" : signo(r.npsScore)) + '</td></tr></tbody></table></div>' +
-      '<div style="font-size:12px;color:var(--ink-soft);margin-top:6px;">Tasa de término = personas con 80% o más de avance entre quienes iniciaron. El NPS global junta las respuestas de todos los cursos de ' + anio + '.</div>';
+      '<div style="font-size:12px;color:var(--ink-soft);margin-bottom:6px;">Tasa de término = personas con 80% o más de avance entre quienes iniciaron. El NPS global junta las respuestas de todos los cursos de ' + anio + '.</div>';
   }
 
   function renderCourseTabs(){
