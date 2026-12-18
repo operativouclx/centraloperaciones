@@ -103,7 +103,8 @@ function enviar(datos, correo, prop) {
   });
 
   const ahora = Utilities.formatDate(new Date(), 'America/Mexico_City', 'yyyy-MM-dd HH:mm');
-  const nombre = (datos.prueba ? 'PRUEBA ' : 'AUTO ') + datos.codigo + ' ' + ahora;
+  const curso = String(datos.curso || '').replace(/[^\wÁÉÍÓÚÑáéíóúñ+ .-]/g, '').trim().slice(0, 60);
+  const nombre = (datos.prueba ? 'PRUEBA ' : 'AUTO ') + (curso ? curso + ' | ' : '') + datos.codigo + ' ' + ahora;
   const carpeta = Number(prop.getProperty('BREVO_FOLDER_ID') || 1);
   const listaId = brevo(prop, 'post', '/contacts/lists', { name: nombre, folderId: carpeta }).id;
 

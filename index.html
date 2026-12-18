@@ -2503,7 +2503,7 @@ const db = firebase.firestore();
       const metaInsc = (typeof c.metaConvocatoria === "number" && c.metaConvocatoria > 0) ? c.metaConvocatoria : inferMetaLegacy(fam, clienteDe(c), anio);
       // Campañas de Brevo de esta semana cuyo nombre menciona el curso.
       const clave = squash(c.displayName || "");
-      const delCurso = camp.filter(b => clave && squash(b.nombre || "").includes(clave));
+      const delCurso = camp.filter(b => clave && !/^\s*PRUEBA/i.test(b.nombre || "") && squash(b.nombre || "").includes(clave));
       const cs = HomeTarjetas.correosSemana(delCurso, hoy);
       return {slug: c.slug, nombre: c.displayName, familia: fam || null, clienteId: clienteDe(c), anio, insc, ini, fin, nps: c.nps || null,
         metaInsc, inscGrupo: metaInsc ? familiaInscritosTotal(fam, clienteDe(c), anio) : null,
@@ -4753,6 +4753,7 @@ const db = firebase.firestore();
       liga: normalizarLiga(app.meta.ligaPlataforma) || "",
       prefijo: esMT ? "mt" : esGN ? "gn" : "mp",
       nombrePublico: nombreBase,
+      cursoCampania: app.meta.displayName || nombreBase,
       codigosCurso: (esMT || esGN) ? ["C1", "C2", "C3", "C4", "C5", "F1", "C7", "Q", "M1", "M2", "M3"] : null,
       master: app.master,
       hoy: todayISO,

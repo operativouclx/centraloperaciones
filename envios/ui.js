@@ -191,7 +191,7 @@
     if(!c) return {ok: false, error: "El correo " + codigo + " todavía se envía a mano desde Brevo (no tiene plantilla en la central)."};
     if(c.sinLiga) return {ok: false, error: "Este correo lleva la liga de plataforma del curso y el curso no la tiene. Agrégala en la pantalla principal."};
     const r = await fetch(URL_PUENTE, {method: "POST", body: JSON.stringify({
-      idToken: await d.idToken(), accion: "enviar", codigo, asunto: c.asunto, html: c.html, prueba: !!prueba,
+      idToken: await d.idToken(), accion: "enviar", codigo, curso: d.cursoCampania || d.nombrePublico || "", asunto: c.asunto, html: c.html, prueba: !!prueba,
       destinatarios: prueba ? [] : lista.map(p => ({email: String(d.correo(p)).trim().toLowerCase(), atributos: d.atributos(p)}))
     })});
     return await r.json();
