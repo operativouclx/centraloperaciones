@@ -173,10 +173,12 @@
       if(!c.correos) correos = '<div style="font-size:12.5px;color:var(--ink-soft);">Sin campañas de Brevo esta semana para este curso.</div>';
       else {
         const k = c.correos;
+        const caja = (n, r, extra) => '<div><b style="font-size:20px;">' + n + '</b><div style="color:var(--ink-soft);font-size:11.5px;">' + r + '</div>' + (extra || '') + '</div>';
         correos = '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">' +
-          '<div><b style="font-size:20px;">' + f0(k.enviados) + '</b><div style="color:var(--ink-soft);font-size:11.5px;">enviados</div></div>' +
-          '<div><b style="font-size:20px;">' + f0(k.entregados) + '</b><div style="color:var(--ink-soft);font-size:11.5px;">llegaron (' + f1(pct(k.entregados, k.enviados)) + '%)</div></div>' +
-          '<div><b style="font-size:20px;">' + f0(k.aperturas) + '</b><div style="color:var(--ink-soft);font-size:11.5px;">abiertos (' + f1(pct(k.aperturas, k.entregados)) + '%)</div></div></div>';
+          caja(f0(k.n), k.n === 1 ? "campaña" : "campañas") +
+          caja(f0(k.enviados), "correos enviados en total") +
+          caja(f0(k.entregados), "llegaron", '<div style="font-size:11.5px;font-weight:600;">' + f1(pct(k.entregados, k.enviados)) + '% de los enviados</div>') +
+          caja(f0(k.aperturas), "abiertos", '<div style="font-size:11.5px;font-weight:600;">' + f1(pct(k.aperturas, k.entregados)) + '% de los que llegaron</div>') + '</div>';
       }
 
       // contraste agosto
