@@ -23,7 +23,7 @@
 <script src="reporte/export-pdf.js"></script>
 <script src="reporte/ui.js"></script>
 <script src="envios/reglas.js?v=8"></script>
-<script src="envios/ui.js?v=15"></script>
+<script src="envios/ui.js?v=16"></script>
 <script src="envios/documentos.js?v=2"></script>
 
 <style>
@@ -4749,7 +4749,8 @@ const db = firebase.firestore();
     const esMP = fam.startsWith("miprepa");
     const esMT = fam.startsWith("matematicamente");
     // Cursos de Santander Open Academy que no son Mi Prepa: UX general (perfil "curso", correos gn-*); Matemáticamente tiene los suyos (mt-*).
-    const esGN = !esMP && !esMT && clienteDe(app.meta) === "soa";
+    const esNV = fam.startsWith("noviolencia");
+    const esGN = !esMP && !esMT && (clienteDe(app.meta) === "soa" || esNV);
     if(!esMP && !esMT && !esGN){ alert("Por ahora los correos están definidos para Mi Prepa y los cursos de Santander Open Academy."); return; }
     if(esMT || esGN) app.master.forEach(r => { if(r.perfil !== "curso") Object.defineProperty(r, "perfil", {value: "curso", enumerable: false, configurable: true, writable: true}); });
     const nombreBase = String(app.meta.familia || app.meta.displayName || app.slug).replace(/\s+G\d+$/i, "").replace(/^(vocaacci[oó]n).*$/i, "VocaAcción").trim();
@@ -4771,7 +4772,7 @@ const db = firebase.firestore();
       correo: emailDe,
       db, quien,
       liga: normalizarLiga(app.meta.ligaPlataforma) || "",
-      prefijo: esMT ? "mt" : esGN ? "gn" : "mp",
+      prefijo: esMT ? "mt" : esNV ? "nv" : esGN ? "gn" : "mp",
       nombrePublico: nombreBase,
       cursoCampania: app.meta.displayName || nombreBase,
       codigosCurso: (esMT || esGN) ? ["C1", "C2", "C3", "C4", "C5", "F1", "C7", "Q", "M1", "M2", "M3"] : null,
