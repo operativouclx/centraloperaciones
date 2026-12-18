@@ -23,28 +23,28 @@
   function proyeccionInscritos(o){
     // o: {actual, meta, serie, hoy, cierre}
     if(!o.meta) return {estado: "sinMeta"};
-    if(!o.cierre) return {estado: "sinCierre", faltan: Math.max(o.meta - o.actual, 0)};
-    const restan = dias(o.hoy, o.cierre);
     const faltan = Math.max(o.meta - o.actual, 0);
-    if(faltan === 0) return {estado: "cumplida", restan, faltan: 0};
-    if(restan <= 0) return {estado: "cerrada", restan: 0, faltan, final: o.actual, llega: false};
+    if(o.cerrada) return faltan === 0 ? {estado: "cumplida", faltan: 0} : {estado: "cerrada", restan: 0, faltan, final: o.actual, llega: false};
+    if(!o.cierre) return faltan === 0 ? {estado: "cumplida", faltan: 0} : {estado: "sinCierre", faltan};
+    const restan = dias(o.hoy, o.cierre);
+    if(restan <= 0) return faltan === 0 ? {estado: "cumplida", faltan: 0} : {estado: "cerrada", restan: 0, faltan, final: o.actual, llega: false};
     const ritmo = ritmoDiario(o.serie);
     const necesarios = faltan / restan;
     const final = ritmo === null ? null : Math.round(o.actual + Math.max(ritmo, 0) * restan);
-    return {estado: "abierta", restan, faltan, ritmo: ritmo === null ? null : r1(ritmo), necesarios: r1(necesarios), final, llega: final !== null && final >= o.meta};
+    return {estado: "abierta", restan, faltan, ritmo: ritmo === null ? null : r1(ritmo), necesarios: r1(necesarios), final, llega: final !== null && final >= o.meta, superada: faltan === 0};
   }
 
   /* Terminación: tasa (sobre iniciaron) proyectada a la fecha de fin del curso. */
   function proyeccionTasa(o){
     // o: {actual, serie (tasa por fecha), hoy, fin, meta}
     const meta = o.meta || META_TASA;
-    if(o.actual >= meta) return {estado: "cumplida", meta};
+    if(o.actual >= meta && o.cerrada) return {estado: "cumplida", meta};
     const ritmo = ritmoDiario(o.serie);
-    if(ritmo === null) return {estado: "sinHistorial", meta};
+    if(ritmo === null) return o.actual >= meta ? {estado: "cumplida", meta} : {estado: "sinHistorial", meta};
     const fin = o.fin || (o.hoy + 56 * DIA);
     const restan = Math.max(dias(o.hoy, fin), 0);
     const final = Math.min(o.actual + Math.max(ritmo, 0) * restan, 100);
-    return {estado: "abierta", meta, restan, ritmoSemana: r1(ritmo * 7), final: r1(final), llega: final >= meta, supuesto: !o.fin};
+    return {estado: "abierta", meta, restan, ritmoSemana: r1(ritmo * 7), final: r1(final), llega: final >= meta, supuesto: !o.fin, superada: o.actual >= meta};
   }
 
   /* Correos de esta semana a partir de las campañas de Brevo: [{fecha, enviados, entregados, aperturas}] */
@@ -97,6 +97,7 @@
         slug: g[0].slug, familia: g[0].familia, nombre: g[0].familia, insc: suma("insc"), ini: suma("ini"), fin: suma("fin"),
         nps: nps.total ? nps : null, metaInsc: g.map(r => r.metaInsc).filter(Boolean)[0] || null, inscGrupo: null,
         cierre: fechas("cierre").slice(-1)[0] || null, finCurso: fechas("finCurso").slice(-1)[0] || null,
+        convFinalizada: g.every(r => r.convFinalizada), opFinalizada: g.every(r => r.opFinalizada),
         serieInsc: sr.serieInsc, serieTasa: sr.serieTasa, correos: k.n ? k : null,
         agosto: ag.length === g.length ? ag.reduce((a, r) => ({insc: (a.insc || 0) + (r.agosto.insc || 0), ini: (a.ini || 0) + (r.agosto.ini || 0), fin: (a.fin || 0) + (r.agosto.fin || 0)}), {}) : null,
         gens: g.map(r => ({slug: r.slug, nombre: r.nombre, insc: r.insc, ini: r.ini, fin: r.fin, nps: r.nps, cierre: r.cierre, finCurso: r.finCurso}))
@@ -192,20 +193,22 @@
 
       // tendencias
       const hoy = ctx.hoy;
-      const pi = proyeccionInscritos({actual: base, meta: c.metaInsc, serie: c.serieInsc, hoy, cierre: c.cierre ? Date.parse(c.cierre + "T12:00:00Z") : null});
+      const pi = proyeccionInscritos({actual: base, meta: c.metaInsc, serie: c.serieInsc, hoy, cerrada: !!c.convFinalizada, cierre: c.cierre ? Date.parse(c.cierre + "T12:00:00Z") : null});
       let txtI;
       if(pi.estado === "sinMeta") txtI = "Define la meta de inscritos para proyectar.";
       else if(pi.estado === "sinCierre") txtI = "Faltan " + f0(pi.faltan) + " para la meta. Captura la fecha de cierre para proyectar.";
       else if(pi.estado === "cumplida") txtI = "Meta cumplida.";
       else if(pi.estado === "cerrada") txtI = "Convocatoria cerrada con " + f0(base) + " de " + f0(c.metaInsc) + ".";
+      else if(pi.superada) txtI = '<b style="color:' + VERDE + '">Meta ya superada</b>, con la convocatoria abierta: al cierre (' + pi.restan + ' días) estaríamos en <b>' + (pi.final === null ? "—" : f0(pi.final)) + "</b> con el ritmo actual (" + (pi.ritmo === null ? "—" : f1(pi.ritmo)) + " por día).";
       else txtI = (pi.llega ? '<b style="color:' + VERDE + '">Sí llegamos</b>' : '<b style="color:' + ROJO + '">No llegamos</b>') + " a la meta: cerraríamos en " + (pi.final === null ? "—" : f0(pi.final)) + " con el ritmo actual (" + (pi.ritmo === null ? "—" : f1(pi.ritmo)) + " por día). Quedan " + pi.restan + " días: hay que cerrar <b>" + f1(pi.necesarios) + " por día</b> (" + f0(pi.faltan) + " faltan).";
       const finI = pi.estado === "abierta" && pi.final !== null ? {t: Date.parse(c.cierre + "T12:00:00Z"), v: pi.final} : null;
 
-      const pt = proyeccionTasa({actual: tasa, serie: c.serieTasa, hoy, fin: c.finCurso ? Date.parse(c.finCurso + "T12:00:00Z") : null, meta: META_TASA});
+      const pt = proyeccionTasa({actual: tasa, serie: c.serieTasa, hoy, cerrada: !!c.opFinalizada, fin: c.finCurso ? Date.parse(c.finCurso + "T12:00:00Z") : null, meta: META_TASA});
       let txtT;
       if(!c.ini) txtT = "Aún nadie inicia: sin tendencia.";
       else if(pt.estado === "cumplida") txtT = "La tasa ya supera la meta de " + META_TASA + "%.";
       else if(pt.estado === "sinHistorial") txtT = "Necesito al menos dos cortes semanales para proyectar.";
+      else if(pt.superada) txtT = '<b style="color:' + VERDE + '">Meta de ' + META_TASA + '% ya superada</b>, con el curso en operación: al cierre estaríamos en <b>' + f1(pt.final) + "%</b> (" + signo(pt.ritmoSemana) + " pp por semana)" + (pt.supuesto ? " · supuesto: 8 semanas, captura el fin del curso" : "") + ".";
       else txtT = (pt.llega ? '<b style="color:' + VERDE + '">Sí llegaríamos</b>' : '<b style="color:' + ROJO + '">No llegaríamos</b>') + " al " + META_TASA + "%: terminaríamos en " + f1(pt.final) + "% (" + signo(pt.ritmoSemana) + " pp por semana)" + (pt.supuesto ? " · supuesto: 8 semanas, captura el fin del curso" : "") + ".";
       const finT = pt.estado === "abierta" ? {t: hoy + pt.restan * DIA, v: pt.final} : null;
 

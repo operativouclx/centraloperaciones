@@ -2506,7 +2506,7 @@ const db = firebase.firestore();
       const cs = HomeTarjetas.correosSemana(delCurso, hoy);
       return {slug: c.slug, nombre: c.displayName, familia: fam || null, insc, ini, fin, nps: c.nps || null,
         metaInsc, inscGrupo: metaInsc ? familiaInscritosTotal(fam, clienteDe(c), anio) : null,
-        cierre: c.cierreConvocatoria, finCurso: c.finCurso, serie,
+        cierre: c.cierreConvocatoria, finCurso: c.finCurso, serie, convFinalizada: c.convocatoriaStatus === "Finalizada", opFinalizada: c.operacionStatus === "Finalizada",
         correos: cs.n ? cs : null, agosto: c.baseAgosto || null};
     }));
     const cursos = HomeTarjetas.agrupar(recs);
