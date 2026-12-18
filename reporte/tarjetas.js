@@ -34,7 +34,7 @@
     return {estado: "abierta", restan, faltan, ritmo: ritmo === null ? null : r1(ritmo), necesarios: r1(necesarios), final, llega: final !== null && final >= o.meta, superada: faltan === 0};
   }
 
-  /* Terminación: tasa (sobre iniciaron) proyectada a la fecha de fin del curso. */
+  /* Terminación: tasa (sobre inscritos, la de la meta) proyectada a la fecha de fin del curso. */
   function proyeccionTasa(o){
     // o: {actual, serie (tasa por fecha), hoy, fin, meta}
     const meta = o.meta || META_TASA;
@@ -62,7 +62,7 @@
   function seriesDe(serie){
     return {
       serieInsc: serie.map(p => ({t: p.t, v: p.insc})),
-      serieTasa: serie.filter(p => p.ini > 0).map(p => ({t: p.t, v: p.fin / p.ini * 100}))
+      serieTasa: serie.filter(p => p.insc > 0).map(p => ({t: p.t, v: p.fin / p.insc * 100}))
     };
   }
   function agrupar(recs){
@@ -155,8 +155,8 @@
     /* c: {slug,nombre,insc,ini,fin,nps:{score,total}|null,metaInsc,cierre,finCurso,serieInsc,serieTasa,correos,agosto}
        ctx: {hoy, guardar(slug, campos)} */
     function tarjeta(c, ctx){
-      const tasa = pct(c.fin, c.ini), pctIni = pct(c.ini, c.insc);
-      const okTasa = c.ini ? tasa >= META_TASA : null;
+      const tasa = pct(c.fin, c.insc), tasaIni = pct(c.fin, c.ini), pctIni = pct(c.ini, c.insc);
+      const okTasa = c.insc ? tasa >= META_TASA : null;
       const okNps = c.nps && c.nps.total ? c.nps.score >= META_NPS : null;
       const base = c.inscGrupo != null ? c.inscGrupo : c.insc;
       const pctMeta = c.metaInsc ? pct(base, c.metaInsc) : null;
@@ -165,7 +165,7 @@
       const tiles =
         tile("Inscritos", f0(c.insc), pctMeta === null ? "Sin meta definida" : f0(pctMeta) + "% de la meta (" + f0(c.metaInsc) + (c.inscGrupo != null && c.inscGrupo !== c.insc ? ", suma de ediciones: " + f0(c.inscGrupo) : "") + ")", col(okInsc), pctMeta === null ? "" : barra(base, c.metaInsc, col(okInsc), null)) +
         tile("Iniciaron", f0(c.ini), f1(pctIni) + "% sobre inscritos", AZUL, barra(c.ini, c.insc, AZUL, null)) +
-        tile("Terminaron", f0(c.fin), c.ini ? f1(tasa) + "% sobre iniciaron · meta " + META_TASA + "%" : "Aún sin iniciados", col(okTasa), c.ini ? barra(tasa, 100, col(okTasa), META_TASA) : "") +
+        tile("Terminaron", f0(c.fin), c.insc ? f1(tasa) + "% sobre inscritos · meta " + META_TASA + "%" : "Sin inscritos", col(okTasa), c.insc ? barra(tasa, 100, col(okTasa), META_TASA) + '<div style="font-size:11.5px;color:var(--ink-soft);margin-top:5px;">' + (c.ini ? 'vs <b>' + f1(tasaIni) + '%</b> sobre iniciaron' : 'sin iniciados todavía') + '</div>' : "") +
         tile("NPS", c.nps && c.nps.total ? signo(c.nps.score) : "—", c.nps && c.nps.total ? c.nps.total.toLocaleString("es-MX") + " resp. · meta " + META_NPS : "Sin respuestas · meta " + META_NPS, col(okNps), c.nps && c.nps.total ? barra(Math.max(c.nps.score, 0), 100, col(okNps), META_NPS) : "");
 
       // correos
@@ -189,7 +189,7 @@
         const fila = (n, ahora, antes, unidad) => '<tr><td style="padding:2px 8px 2px 0;color:var(--ink-soft);">' + n + '</td><td style="padding:2px 8px;">' + antes + '</td><td style="padding:2px 8px;font-weight:600;">' + ahora + '</td><td style="padding:2px 0;font-weight:600;color:' + (ahora - antes >= 0 ? VERDE : ROJO) + ';">' + signo(r1(ahora - antes)) + unidad + '</td></tr>';
         ag = '<table style="border-collapse:collapse;font-size:12.5px;"><tr style="color:var(--ink-soft);font-size:11.5px;"><td></td><td style="padding:0 8px;">Agosto</td><td style="padding:0 8px;">Hoy</td><td>Cambio</td></tr>' +
           (a.insc != null ? fila("Inscritos", c.insc, a.insc, "") : "") + (a.ini != null ? fila("Iniciaron", c.ini, a.ini, "") : "") +
-          (ta !== null ? fila("Tasa de término", r1(tasa), r1(ta), " pp") : (a.tasa != null ? fila("Tasa de término", r1(tasa), a.tasa, " pp") : "")) +
+          (a.insc ? fila("Tasa s/ inscritos", r1(tasa), r1(pct(a.fin, a.insc)), " pp") : "") + (ta !== null ? fila("Tasa s/ iniciaron", r1(tasaIni), r1(ta), " pp") : "") +
           (a.nps != null && c.nps && c.nps.total ? fila("NPS", c.nps.score, a.nps, " pts") : "") + '</table>';
       }
 
@@ -208,7 +208,7 @@
       const pt = proyeccionTasa({actual: tasa, serie: c.serieTasa, hoy, cerrada: !!c.opFinalizada, fin: c.finCurso ? Date.parse(c.finCurso + "T12:00:00Z") : null, meta: META_TASA});
       let txtT;
       if(!c.ini) txtT = "Aún nadie inicia: sin tendencia.";
-      else if(pt.estado === "cumplida") txtT = "La tasa ya supera la meta de " + META_TASA + "%.";
+      else if(pt.estado === "cumplida") txtT = "La tasa sobre inscritos ya supera la meta de " + META_TASA + "%.";
       else if(pt.estado === "sinHistorial") txtT = "Necesito al menos dos cortes semanales para proyectar.";
       else if(pt.superada) txtT = '<b style="color:' + VERDE + '">Meta de ' + META_TASA + '% ya superada</b>, con el curso en operación: al cierre estaríamos en <b>' + f1(pt.final) + "%</b> (" + signo(pt.ritmoSemana) + " pp por semana)" + (pt.supuesto ? " · supuesto: 8 semanas, captura el fin del curso" : "") + ".";
       else txtT = (pt.llega ? '<b style="color:' + VERDE + '">Sí llegaríamos</b>' : '<b style="color:' + ROJO + '">No llegaríamos</b>') + " al " + META_TASA + "%: terminaríamos en " + f1(pt.final) + "% (" + signo(pt.ritmoSemana) + " pp por semana)" + (pt.supuesto ? " · supuesto: 8 semanas, captura el fin del curso" : "") + ".";
@@ -225,7 +225,7 @@
         '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Correos esta semana</div>' + correos + '</div>' +
         '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Contraste con agosto</div>' + ag + '</div>' +
         '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;">Tendencia de inscripciones</div>' + spark(c.serieInsc || [], finI, c.metaInsc, TEAL) + '<div style="font-size:12.5px;">' + txtI + '</div></div>' +
-        '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;">Tendencia de terminación</div>' + spark(c.serieTasa || [], finT, META_TASA, AZUL) + '<div style="font-size:12.5px;">' + txtT + '</div></div>' +
+        '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;">Tendencia de terminación (sobre inscritos)</div>' + spark(c.serieTasa || [], finT, META_TASA, AZUL) + '<div style="font-size:12.5px;">' + txtT + '</div></div>' +
         '</div>' + detalleGens(c) + '</div>';
     }
     function detalleGens(c){
@@ -233,7 +233,7 @@
       const th = 'style="text-align:left;font-size:11px;font-weight:600;color:var(--ink-soft);padding:2px 8px 6px 0;white-space:nowrap;"';
       const mini = (v, max, color, marca) => '<div style="position:relative;height:5px;background:#eceaf6;border-radius:3px;margin-top:3px;min-width:70px;"><div style="width:' + Math.max(0, Math.min(100, max > 0 ? v / max * 100 : 0)) + '%;height:100%;background:' + color + ';border-radius:3px;"></div>' + (marca != null ? '<div style="position:absolute;left:' + marca + '%;top:-2px;width:1.5px;height:9px;background:#0e0e55;"></div>' : '') + '</div>';
       const fila = g => {
-        const ta = g.ini ? pct(g.fin, g.ini) : null, okT = ta === null ? null : ta >= META_TASA;
+        const ta = g.insc ? pct(g.fin, g.insc) : null, tai = g.ini ? pct(g.fin, g.ini) : null, okT = ta === null ? null : ta >= META_TASA;
         const tieneNps = g.nps && g.nps.total, okN = tieneNps ? g.nps.score >= META_NPS : null;
         const td = 'style="padding:7px 8px 7px 0;border-top:1px solid var(--line);vertical-align:top;font-size:12.5px;"';
         return '<tr data-slug="' + esc(g.slug) + '">' +
@@ -241,12 +241,12 @@
             '<details style="margin-top:3px;"><summary style="cursor:pointer;font-size:11px;color:var(--ink-soft);">estatus y liga</summary><div data-extra="' + esc(g.slug) + '" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px;"></div></details></td>' +
           '<td ' + td + '><b>' + f0(g.insc) + '</b></td>' +
           '<td ' + td + '><b>' + f0(g.ini) + '</b> <span style="color:var(--ink-soft);">' + f1(pct(g.ini, g.insc)) + '%</span>' + mini(g.ini, g.insc, AZUL) + '</td>' +
-          '<td ' + td + '><b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="font-weight:600;color:' + col(okT) + '">' + (ta === null ? "—" : f1(ta) + "%") + '</span>' + (ta === null ? "" : mini(ta, 100, col(okT), META_TASA)) + '</td>' +
+          '<td ' + td + '><b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="font-weight:600;color:' + col(okT) + '">' + (ta === null ? "—" : f1(ta) + "%") + '</span>' + (ta === null ? "" : mini(ta, 100, col(okT), META_TASA)) + '<div style="font-size:11px;color:var(--ink-soft);margin-top:2px;">vs <b>' + (tai === null ? "—" : f1(tai) + "%") + '</b> s/ iniciaron</div></td>' +
           '<td ' + td + '><b style="color:' + col(okN) + '">' + (tieneNps ? signo(g.nps.score) : "—") + '</b>' + (tieneNps ? ' <span style="color:var(--ink-soft);">(' + g.nps.total.toLocaleString("es-MX") + ')</span>' + mini(Math.max(g.nps.score, 0), 100, col(okN), META_NPS) : "") + '</td>' +
           '<td ' + td + '><div style="display:flex;flex-direction:column;gap:3px;">' + fechaInput("cierreConvocatoria", g.cierre, "Cierra") + fechaInput("finCurso", g.finCurso, "Fin") + '</div></td></tr>';
       };
       return '<div style="margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px 4px;overflow:auto;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Detalle por generación</div>' +
-        '<table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Generación</th><th ' + th + '>Inscritos</th><th ' + th + '>Iniciaron</th><th ' + th + '>Terminaron · meta ' + META_TASA + '%</th><th ' + th + '>NPS · meta ' + META_NPS + '</th><th ' + th + '>Fechas</th></tr></thead><tbody>' + c.gens.map(fila).join("") + '</tbody></table></div>';
+        '<table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Generación</th><th ' + th + '>Inscritos</th><th ' + th + '>Iniciaron</th><th ' + th + '>Terminaron · % s/ inscritos (meta ' + META_TASA + '%) vs % s/ iniciaron</th><th ' + th + '>NPS · meta ' + META_NPS + '</th><th ' + th + '>Fechas</th></tr></thead><tbody>' + c.gens.map(fila).join("") + '</tbody></table></div>';
     }
 
     api.render = function(box, cursos, ctx){
