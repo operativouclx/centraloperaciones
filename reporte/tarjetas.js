@@ -157,6 +157,7 @@
     function tarjeta(c, ctx){
       const tasa = pct(c.fin, c.insc), tasaIni = pct(c.fin, c.ini), pctIni = pct(c.ini, c.insc);
       const okTasa = c.insc ? tasa >= META_TASA : null;
+      const okIni = c.ini ? tasaIni >= META_TASA : null;
       const okNps = c.nps && c.nps.total ? c.nps.score >= META_NPS : null;
       const base = c.inscGrupo != null ? c.inscGrupo : c.insc;
       const pctMeta = c.metaInsc ? pct(base, c.metaInsc) : null;
@@ -165,7 +166,7 @@
       const tiles =
         tile("Inscritos", f0(c.insc), pctMeta === null ? "Sin meta definida" : f0(pctMeta) + "% de la meta (" + f0(c.metaInsc) + (c.inscGrupo != null && c.inscGrupo !== c.insc ? ", suma de ediciones: " + f0(c.inscGrupo) : "") + ")", col(okInsc), pctMeta === null ? "" : barra(base, c.metaInsc, col(okInsc), null)) +
         tile("Iniciaron", f0(c.ini), f1(pctIni) + "% sobre inscritos", AZUL, barra(c.ini, c.insc, AZUL, null)) +
-        tile("Terminaron (sobre iniciaron)", c.ini ? f1(tasaIni) + "%" : "—", f0(c.fin) + " personas", AZUL, c.ini ? barra(tasaIni, 100, AZUL, null) : "") .replace(/<\/div>$/, (c.insc ? '<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-soft);">Sobre inscritos: <b style="font-size:15px;color:' + col(okTasa) + '">' + f1(tasa) + '%</b> <span style="color:' + col(okTasa) + ';font-weight:600;">· meta ' + META_TASA + '%</span></div>' : '') + '</div>') +
+        tile("Terminaron (sobre iniciaron)", c.ini ? f1(tasaIni) + "%" : "—", f0(c.fin) + " personas · meta " + META_TASA + "%", col(okIni), c.ini ? barra(tasaIni, 100, col(okIni), META_TASA) : "") .replace(/<\/div>$/, (c.insc ? '<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-soft);">Sobre inscritos: <b style="font-size:15px;color:' + col(okTasa) + '">' + f1(tasa) + '%</b> <span style="color:' + col(okTasa) + ';font-weight:600;">· meta ' + META_TASA + '%</span></div>' : '') + '</div>') +
         tile("NPS", c.nps && c.nps.total ? signo(c.nps.score) : "—", c.nps && c.nps.total ? c.nps.total.toLocaleString("es-MX") + " resp. · meta " + META_NPS : "Sin respuestas · meta " + META_NPS, col(okNps), c.nps && c.nps.total ? barra(Math.max(c.nps.score, 0), 100, col(okNps), META_NPS) : "");
 
       // correos
@@ -241,7 +242,7 @@
             '<details style="margin-top:3px;"><summary style="cursor:pointer;font-size:11px;color:var(--ink-soft);">estatus y liga</summary><div data-extra="' + esc(g.slug) + '" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px;"></div></details></td>' +
           '<td ' + td + '><b>' + f0(g.insc) + '</b></td>' +
           '<td ' + td + '><b>' + f0(g.ini) + '</b> <span style="color:var(--ink-soft);">' + f1(pct(g.ini, g.insc)) + '%</span>' + mini(g.ini, g.insc, AZUL) + '</td>' +
-          '<td ' + td + '><b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="font-weight:600;color:' + col(okT) + '">' + (ta === null ? "—" : f1(ta) + "%") + '</span>' + (ta === null ? "" : mini(ta, 100, col(okT), META_TASA)) + '<div style="font-size:11px;color:var(--ink-soft);margin-top:2px;">vs <b>' + (tai === null ? "—" : f1(tai) + "%") + '</b> s/ iniciaron</div></td>' +
+          '<td ' + td + '><b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="font-weight:600;color:' + col(okT) + '">' + (ta === null ? "—" : f1(ta) + "%") + '</span>' + (ta === null ? "" : mini(ta, 100, col(okT), META_TASA)) + '<div style="font-size:11px;color:var(--ink-soft);margin-top:2px;">vs <b style="color:' + col(tai === null ? null : tai >= META_TASA) + '">' + (tai === null ? "—" : f1(tai) + "%") + '</b> s/ iniciaron (meta ' + META_TASA + '%)</div></td>' +
           '<td ' + td + '><b style="color:' + col(okN) + '">' + (tieneNps ? signo(g.nps.score) : "—") + '</b>' + (tieneNps ? ' <span style="color:var(--ink-soft);">(' + g.nps.total.toLocaleString("es-MX") + ')</span>' + mini(Math.max(g.nps.score, 0), 100, col(okN), META_NPS) : "") + '</td>' +
           '<td ' + td + '><div style="display:flex;flex-direction:column;gap:3px;">' + fechaInput("cierreConvocatoria", g.cierre, "Cierra") + fechaInput("finCurso", g.finCurso, "Fin") + '</div></td></tr>';
       };

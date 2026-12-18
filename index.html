@@ -16,7 +16,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <!-- Reporte mensual (Santander): módulos en reporte/ -->
 <script src="reporte/metricas.js"></script>
-<script src="reporte/tarjetas.js?v=20261218b"></script>
+<script src="reporte/tarjetas.js?v=20261218c"></script>
 <script src="reporte/dashboard.js"></script>
 <script src="reporte/correo.js"></script>
 <script src="reporte/export-xlsx.js"></script>
@@ -5923,6 +5923,17 @@ const db = firebase.firestore();
     const bottomRow = el("div", {class:"fi-bottom-row"});
     bottomRow.appendChild(fiTasaBlock("Tasa de término", deltas.tasas.tasaIniciados, deltas.deltaIniciados,
       terminaron + " de " + operativaDenom + " que iniciaron"));
+    const inscStrip = (app.meta && typeof app.meta.inscritos === "number" && app.meta.inscritos > 0) ? app.meta.inscritos : (stats.total || 0);
+    if(inscStrip){
+      const tIns = Math.round(terminaron / inscStrip * 1000) / 10, okIns = tIns >= 30;
+      const bl = el("div", {class:"fi-tasa"});
+      bl.appendChild(el("div", {class:"fi-tasa-label"}, [document.createTextNode("Tasa de término sobre inscritos")]));
+      const rw = el("div", {class:"fi-tasa-value-row"});
+      rw.appendChild(el("div", {class:"fi-tasa-value", style:"color:" + (okIns ? "#17835a" : "#c23a56")}, [document.createTextNode(tIns + "%")]));
+      bl.appendChild(rw);
+      bl.appendChild(el("div", {class:"fi-tasa-sublabel"}, [document.createTextNode(terminaron + " de " + inscStrip + " inscritos · meta 30%")]));
+      bottomRow.appendChild(bl);
+    }
     bottomRow.appendChild(el("div", {class:"fi-compare-date"}, [
       document.createTextNode(opts.baselineDate ? "vs. semana del " + fmtDate(opts.baselineDate) : "sin comparación previa")
     ]));
@@ -6314,6 +6325,11 @@ const db = firebase.firestore();
     // ---- tasa de término (sobre quienes iniciaron) ----
     const bottomGrid = el("div", {style:"display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px"});
     bottomGrid.appendChild(dashTasaCard(["Tasa de término", "vs. quienes iniciaron"], tasaVsIniciaron, terminaron + " de " + activos + " que iniciaron", null, "linear-gradient(135deg,#5c57d8,#6884fd)"));
+    const inscDash = (meta && typeof meta.inscritos === "number" && meta.inscritos > 0) ? meta.inscritos : (stats.total || 0);
+    if(inscDash){
+      const tIns = Math.round(terminaron / inscDash * 1000) / 10;
+      bottomGrid.appendChild(dashTasaCard(["Tasa de término", "vs. inscritos · meta 30%"], tIns, terminaron + " de " + inscDash + " inscritos", null, "linear-gradient(135deg," + (tIns >= 30 ? "#17835a,#27a87a" : "#c23a56,#e0627c") + ")"));
+    }
     wrap.appendChild(bottomGrid);
 
     root.appendChild(wrap);
