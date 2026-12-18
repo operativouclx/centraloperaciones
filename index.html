@@ -308,6 +308,8 @@
   }
   .btn-primary{background:var(--teal);color:#fff;}
   .btn-primary:hover{background:var(--teal-dark);}
+  .btn-strong{background:#1F3A73;}
+  .btn-strong:hover{background:#162B57;}
   .btn-primary:disabled{background:#B9C4C1;cursor:not-allowed;}
   .btn-ghost{background:#fff;color:var(--ink);border-color:var(--line);}
   .btn-ghost:hover{border-color:var(--ink-soft);}
@@ -452,9 +454,8 @@
         <input id="buscar-correo" class="input-text" type="search" placeholder="Buscar un correo en todo el portal..." style="min-width:240px;flex:1;max-width:340px;">
         <button class="btn btn-ghost btn-small" id="btn-buscar-correo" type="button">Buscar</button>
         <button class="btn btn-primary btn-small" id="btn-open-new-course" type="button">Nuevo curso</button>
-        <button class="btn btn-primary btn-small" id="btn-open-lote" type="button" title="Sube varios archivos de Santander y de plataforma a la vez, eligiendo el curso de cada uno">Carga múltiple</button>
+        <button class="btn btn-primary btn-small" id="btn-open-reporte" type="button" title="Dashboards en PDF, base completa, correo para el cliente y cierre del mes">Reporte mensual</button>
         <button class="btn btn-ghost btn-small" id="btn-export-full-db" type="button">Exportar Excel</button>
-        <button class="btn btn-ghost btn-small" id="btn-open-reporte" type="button" title="Dashboards en PDF, base completa, correo para el cliente y cierre del mes">Reporte mensual</button>
       </div>
       <div id="courses-load-error" class="panel-note rust hidden" style="margin-top:10px;"></div>
       <select id="course-select" class="hidden"><option value="">Cargando...</option></select>
@@ -478,8 +479,9 @@
           <div class="course-head-actions" style="margin-top:10px;">
             <button class="btn btn-primary btn-small" id="btn-open-santander" type="button" title="Se compara contra la tabla madre: solo se destacan los nuevos y los que cambiaron.">Subir Base Santander</button>
             <button class="btn btn-primary btn-small" id="btn-open-plataforma" type="button" title="Se cruza contra toda la tabla madre y se refresca el progreso de todos.">Subir Plataforma</button>
-            <button class="btn btn-primary btn-small" id="btn-moodle-avance" type="button" title="Baja el avance (y las respuestas de la encuesta de satisfacción) directo de Moodle, sin archivos. Solo en plataformas ya conectadas.">Actualizar desde Moodle</button>
+            <button class="btn btn-primary btn-small hidden" id="btn-subir-dashboard" type="button" title="Sube el CSV del admin del Panel SOA (ingreso, diagnóstico y simuladores)">Subir Dashboard</button>
             <button class="btn btn-primary btn-small" id="btn-open-nps" type="button" title="Sube la encuesta de satisfacción: calcula el NPS y el promedio de estrellas por pregunta.">Subir NPS</button>
+            <button class="btn btn-primary btn-small btn-strong" id="btn-moodle-avance" type="button" title="Baja el avance (y las respuestas de la encuesta de satisfacción) directo de Moodle, sin archivos. Solo en plataformas ya conectadas.">Conexión Plataforma</button>
             <button class="btn btn-primary btn-small hidden" id="btn-open-listafinal" type="button" title="Curso histórico: sube la lista final y actualiza nombre, correo y % de avance de cada quien.">Actualizar lista final</button>
           </div>
           <div class="course-head-actions" style="margin-top:6px;">
@@ -488,7 +490,7 @@
             <button class="btn btn-ghost btn-small" id="btn-open-ux" type="button" title="Recorrido del participante de este programa">Ver UX del participante</button>
             <button class="btn btn-ghost btn-small" id="btn-open-envios" type="button" title="Qué correo le toca hoy a cada participante">Ver Brevo</button>
             <button class="btn btn-ghost btn-small hidden" id="btn-open-docs" type="button" title="Ligas únicas y seguimiento de documentos para el registro al examen">Ver Documentos</button>
-            <button class="btn btn-ghost btn-small" data-vista="historial" type="button">Historial de cargas</button>
+            <button class="btn btn-ghost btn-small" data-vista="historial" type="button">Ver Historial cargas</button>
           </div>
           <div class="save-status" id="save-status"></div>
         </div>
@@ -2636,6 +2638,7 @@ const db = firebase.firestore();
     document.getElementById("btn-open-plataforma").classList.toggle("hidden", esHistorico || esManual);
     document.getElementById("btn-open-listafinal").classList.toggle("hidden", !esHistorico || esManual);
     document.getElementById("btn-open-docs").classList.toggle("hidden", !(clienteDe(app.meta) === "alianza" && /^miprepa/.test(squash((app.meta.familia || app.meta.displayName || "")))));
+    document.getElementById("btn-subir-dashboard").classList.toggle("hidden", !/^miprepa/.test(squash((app.meta.familia || app.meta.displayName || ""))));
     document.getElementById("btn-undo-today").classList.toggle("hidden", esManual);
     applyTabVisibility({
       madre: !esManual,
@@ -3905,7 +3908,9 @@ const db = firebase.firestore();
   (function(){
     const btn = document.getElementById("btn-panel-soa"), inp = document.getElementById("file-panel-soa");
     if(!btn || !inp) return;
-    btn.addEventListener("click", () => { if(!app.slug){ alert("Abre primero un curso."); return; } inp.value = ""; inp.click(); });
+    const abrirSoa = () => { if(!app.slug){ alert("Abre primero un curso."); return; } inp.value = ""; inp.click(); };
+    btn.addEventListener("click", abrirSoa);
+    const btnDash = document.getElementById("btn-subir-dashboard"); if(btnDash) btnDash.addEventListener("click", abrirSoa);
     const col = (headers, nombre) => headers.find(h => normalize(h) === normalize(nombre));
     const si = v => normalize(v) === "si";
     const num = v => { const n = parseFloat(String(v === null || v === undefined ? "" : v).replace("%", "")); return isNaN(n) ? 0 : n; };
@@ -4143,7 +4148,7 @@ const db = firebase.firestore();
     drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
     drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("drag"); if(e.dataTransfer.files.length) loteAgregarArchivos(e.dataTransfer.files); });
     input.addEventListener("change", e => { if(e.target.files.length) loteAgregarArchivos(e.target.files); input.value = ""; });
-    document.getElementById("btn-open-lote").addEventListener("click", () => { if(!lote.corriendo){ lote.filas = []; lotePintar(); } openModal("modal-lote"); });
+    const btnLote = document.getElementById("btn-open-lote"); if(btnLote) btnLote.addEventListener("click", () => { if(!lote.corriendo){ lote.filas = []; lotePintar(); } openModal("modal-lote"); });
     document.getElementById("btn-lote-aplicar").addEventListener("click", loteAplicar);
   })();
 
