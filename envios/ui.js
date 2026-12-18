@@ -125,6 +125,15 @@
           try{ await d.marcar(c, lista, hoy); }
           catch(err){ e.target.disabled = false; alert("No se pudo registrar: " + err.message); }
         }),
+        boton("Enviar solo este correo (" + lista.length + ")", async e => {
+          if(!confirm("Se enviará por Brevo SOLO «" + R.CORREOS[c] + "» a " + lista.length + " personas de este curso. ¿Confirmas?")) return;
+          e.target.disabled = true;
+          try{
+            const j = await enviarGrupo(c, lista, d, false);
+            if(j.ok){ await d.marcar(c, lista, hoy); alert("Enviado: " + c + " a " + j.destinatarios + " personas (campaña Brevo #" + j.campania + ")."); }
+            else{ e.target.disabled = false; alert("No se envió: " + j.error); }
+          }catch(err){ e.target.disabled = false; alert("No se pudo enviar: " + err.message); }
+        }, "btn-primary"),
         boton("Prueba a mi correo", () => probar(c, d)),
         boton("Prueba completa a mi correo", async e => {
           e.target.disabled = true;
