@@ -107,7 +107,20 @@
           }catch(err){ fallos.push(c + ": " + err.message); }
         }
         alert((hechos.length ? "Enviados: " + hechos.join(", ") + ".\n" : "") + (fallos.length ? "\nNo se enviaron:\n" + fallos.join("\n") : ""));
-      }, "btn-primary")
+      }, "btn-primary"),
+      boton("Prueba completa a mi correo (" + codigos.length + ")", async e => {
+        if(!confirm("Te mando a ti sola una prueba de cada correo de hoy (" + codigos.join(", ") + "), " + codigos.length + " en total. No sale nada a participantes. ¿Confirmas?")) return;
+        e.target.disabled = true;
+        const hechos = [], fallos = [];
+        for(const c of codigos){
+          try{
+            const j = await enviarGrupo(c, grupos[c], d, true);
+            if(j.ok) hechos.push(c + " (#" + j.campania + ")"); else fallos.push(c + ": " + j.error);
+          }catch(err){ fallos.push(c + ": " + err.message); }
+        }
+        e.target.disabled = false;
+        alert((hechos.length ? "Pruebas enviadas a tu correo: " + hechos.join(", ") + ".\n" : "") + (fallos.length ? "\nNo se enviaron:\n" + fallos.join("\n") : ""));
+      })
     ]));
     const barra = el("div", {class: "quick-filters", style: "margin-bottom:12px;"});
     const detalle = el("div", {});
