@@ -16,7 +16,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <!-- Reporte mensual (Santander): módulos en reporte/ -->
 <script src="reporte/metricas.js"></script>
-<script src="reporte/tarjetas.js?v=20261218e"></script>
+<script src="reporte/tarjetas.js?v=20261218f"></script>
 <script src="reporte/dashboard.js"></script>
 <script src="reporte/correo.js"></script>
 <script src="reporte/export-xlsx.js"></script>
@@ -2503,7 +2503,7 @@ const db = firebase.firestore();
       // Campañas de Brevo de esta semana cuyo nombre menciona el curso (sin las de prueba).
       const clave = squash(c.displayName || "");
       const legacy = squash(fam || "").startsWith("miprepa") ? /^\s*MP\b/i : squash(fam || "").startsWith("matematicamente") ? /^\s*(MT|Matem)/i : null;
-      const delCurso = (camp || []).filter(b => { const n = b.nombre || ""; if(!clave || /^\s*PRUEBA/i.test(n)) return false; return (/^\s*AUTO\b/i.test(n) && squash(n).includes(clave)) || (legacy && legacy.test(n)); });
+      const delCurso = (camp || []).filter(b => { const n = b.nombre || ""; if(!clave || /^\s*PRUEBA/i.test(n)) return false; return (() => { const m = /^\s*AUTO\s+(.+?)\s*\|/i.exec(n); return !!m && squash(m[1]) === clave; })() || (legacy && legacy.test(n)); });
       const cs = HomeTarjetas.correosSemana(delCurso, hoy);
       return {slug: c.slug, nombre: c.displayName, familia: fam || null, clienteId: clienteDe(c), anio, insc, ini, fin, nps: c.nps || null,
         metaInsc, inscGrupo: metaInsc ? familiaInscritosTotal(fam, clienteDe(c), anio) : null,
