@@ -230,20 +230,23 @@
     }
     function detalleGens(c){
       if(!c.gens) return "";
+      const th = 'style="text-align:left;font-size:11px;font-weight:600;color:var(--ink-soft);padding:2px 8px 6px 0;white-space:nowrap;"';
+      const mini = (v, max, color, marca) => '<div style="position:relative;height:5px;background:#eceaf6;border-radius:3px;margin-top:3px;min-width:70px;"><div style="width:' + Math.max(0, Math.min(100, max > 0 ? v / max * 100 : 0)) + '%;height:100%;background:' + color + ';border-radius:3px;"></div>' + (marca != null ? '<div style="position:absolute;left:' + marca + '%;top:-2px;width:1.5px;height:9px;background:#0e0e55;"></div>' : '') + '</div>';
       const fila = g => {
         const ta = g.ini ? pct(g.fin, g.ini) : null, okT = ta === null ? null : ta >= META_TASA;
-        const okN = g.nps && g.nps.total ? g.nps.score >= META_NPS : null;
-        return '<div data-slug="' + esc(g.slug) + '" style="border-top:1px solid var(--line);padding:10px 0;">' +
-          '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;">' +
-          '<b style="min-width:150px;">' + esc(g.nombre) + '</b>' +
-          '<span style="font-size:13px;">Inscritos <b>' + f0(g.insc) + '</b></span>' +
-          '<span style="font-size:13px;">Iniciaron <b>' + f0(g.ini) + '</b> <span style="color:var(--ink-soft);">(' + f1(pct(g.ini, g.insc)) + '%)</span></span>' +
-          '<span style="font-size:13px;">Terminaron <b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="color:' + col(okT) + ';font-weight:600;">' + (ta === null ? "—" : f1(ta) + "%") + '</span></span>' +
-          '<span style="font-size:13px;">NPS <b style="color:' + col(okN) + '">' + (g.nps && g.nps.total ? signo(g.nps.score) : "—") + '</b></span></div>' +
-          '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:6px;">' + fechaInput("cierreConvocatoria", g.cierre, "Cierra convocatoria") + fechaInput("finCurso", g.finCurso, "Fin del curso") + '</div>' +
-          '<div data-extra="' + esc(g.slug) + '" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;"></div></div>';
+        const tieneNps = g.nps && g.nps.total, okN = tieneNps ? g.nps.score >= META_NPS : null;
+        const td = 'style="padding:7px 8px 7px 0;border-top:1px solid var(--line);vertical-align:top;font-size:12.5px;"';
+        return '<tr data-slug="' + esc(g.slug) + '">' +
+          '<td ' + td + '><b>' + esc(g.nombre) + '</b>' +
+            '<details style="margin-top:3px;"><summary style="cursor:pointer;font-size:11px;color:var(--ink-soft);">estatus y liga</summary><div data-extra="' + esc(g.slug) + '" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px;"></div></details></td>' +
+          '<td ' + td + '><b>' + f0(g.insc) + '</b></td>' +
+          '<td ' + td + '><b>' + f0(g.ini) + '</b> <span style="color:var(--ink-soft);">' + f1(pct(g.ini, g.insc)) + '%</span>' + mini(g.ini, g.insc, AZUL) + '</td>' +
+          '<td ' + td + '><b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="font-weight:600;color:' + col(okT) + '">' + (ta === null ? "—" : f1(ta) + "%") + '</span>' + (ta === null ? "" : mini(ta, 100, col(okT), META_TASA)) + '</td>' +
+          '<td ' + td + '><b style="color:' + col(okN) + '">' + (tieneNps ? signo(g.nps.score) : "—") + '</b>' + (tieneNps ? ' <span style="color:var(--ink-soft);">(' + g.nps.total.toLocaleString("es-MX") + ')</span>' + mini(Math.max(g.nps.score, 0), 100, col(okN), META_NPS) : "") + '</td>' +
+          '<td ' + td + '><div style="display:flex;flex-direction:column;gap:3px;">' + fechaInput("cierreConvocatoria", g.cierre, "Cierra") + fechaInput("finCurso", g.finCurso, "Fin") + '</div></td></tr>';
       };
-      return '<div style="margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 14px 2px;"><div style="font-size:12px;font-weight:700;padding-top:8px;">Detalle por generación</div>' + c.gens.map(fila).join("") + '</div>';
+      return '<div style="margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px 4px;overflow:auto;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Detalle por generación</div>' +
+        '<table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Generación</th><th ' + th + '>Inscritos</th><th ' + th + '>Iniciaron</th><th ' + th + '>Terminaron · meta ' + META_TASA + '%</th><th ' + th + '>NPS · meta ' + META_NPS + '</th><th ' + th + '>Fechas</th></tr></thead><tbody>' + c.gens.map(fila).join("") + '</tbody></table></div>';
     }
 
     api.render = function(box, cursos, ctx){
