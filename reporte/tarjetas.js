@@ -239,7 +239,7 @@
         const td = 'style="padding:7px 8px 7px 0;border-top:1px solid var(--line);vertical-align:top;font-size:12.5px;"';
         return '<tr data-slug="' + esc(g.slug) + '">' +
           '<td ' + td + '><b>' + esc(g.nombre) + '</b>' +
-            '<details open style="margin-top:3px;"><summary style="cursor:pointer;font-size:11px;color:var(--ink-soft);">Estatus y liga</summary><div data-extra="' + esc(g.slug) + '" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px;"></div></details></td>' +
+            '<div data-extra="' + esc(g.slug) + '" class="tj-extra" style="display:flex;gap:5px;flex-wrap:nowrap;align-items:center;margin-top:4px;white-space:nowrap;"></div></td>' +
           '<td ' + td + '><b>' + f0(g.insc) + '</b></td>' +
           '<td ' + td + '><b>' + f0(g.ini) + '</b> <span style="color:var(--ink-soft);">' + f1(pct(g.ini, g.insc)) + '%</span>' + mini(g.ini, g.insc, AZUL) + '</td>' +
           '<td ' + td + '><b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="font-weight:600;color:' + col(okT) + '">' + (ta === null ? "—" : f1(ta) + "%") + '</span>' + (ta === null ? "" : mini(ta, 100, col(okT), META_TASA)) + '<div style="font-size:11px;color:var(--ink-soft);margin-top:2px;">vs <b style="color:' + col(tai === null ? null : tai >= META_TASA) + '">' + (tai === null ? "—" : f1(tai) + "%") + '</b> s/ iniciaron (meta ' + META_TASA + '%)</div></td>' +
@@ -247,7 +247,7 @@
           '<td ' + td + '><div style="display:flex;flex-direction:column;gap:3px;">' + fechaInput("cierreConvocatoria", g.cierre, "Cierra") + fechaInput("finCurso", g.finCurso, "Fin") + '</div></td></tr>';
       };
       return '<div style="margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px 4px;overflow:auto;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Detalle por generación</div>' +
-        '<table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Generación</th><th ' + th + '>Inscritos</th><th ' + th + '>Iniciaron</th><th ' + th + '>Terminaron · % s/ inscritos (meta ' + META_TASA + '%) vs % s/ iniciaron</th><th ' + th + '>NPS · meta ' + META_NPS + '</th><th ' + th + '>Fechas</th></tr></thead><tbody>' + c.gens.map(fila).join("") + '</tbody></table></div>';
+        '<style>.tj-extra button,.tj-extra a{padding:2px 8px!important;font-size:11px!important;line-height:1.4!important;white-space:nowrap!important;margin:0!important;}.tj-extra{overflow-x:auto;}</style>' + '<table style="border-collapse:collapse;width:100%;"><thead><tr><th ' + th + '>Generación</th><th ' + th + '>Inscritos</th><th ' + th + '>Iniciaron</th><th ' + th + '>Terminaron · % s/ inscritos (meta ' + META_TASA + '%) vs % s/ iniciaron</th><th ' + th + '>NPS · meta ' + META_NPS + '</th><th ' + th + '>Fechas</th></tr></thead><tbody>' + c.gens.map(fila).join("") + '</tbody></table></div>';
     }
 
     api.render = function(box, cursos, ctx){
