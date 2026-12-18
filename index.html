@@ -3851,7 +3851,7 @@ const db = firebase.firestore();
     btn.addEventListener("click", async () => {
       if(!app.slug){ alert("Abre primero un curso."); return; }
       const meta = app.meta || {};
-      const liga = String(meta.ligaPlataforma || "");
+      const liga = String(meta.ligaPlataforma || "") + " " + String(meta.moodleLiga || "");
       const campus = (CAMPUS.find(c => liga.indexOf(c[0]) >= 0) || [])[1];
       if(!campus || !meta.moodleCurso){ alert("Este curso todavía no está conectado a Moodle por servicios web (falta la liga de plataforma o el nombre corto del curso). Usa «Subir Plataforma»."); return; }
       if(!confirm("Voy a leer de Moodle el avance de " + (meta.moodleGrupo ? "el grupo " + meta.moodleGrupo : "todo el curso") + " y cruzarlo con la tabla madre, como al subir un reporte de plataforma. ¿Continuar?")) return;
