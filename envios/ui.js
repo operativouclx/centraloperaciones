@@ -303,5 +303,5 @@
     ir("hoy");
   }
 
-  root.EnviosUI = {pintar};
+  root.EnviosUI = {pintar, URL_PUENTE};
 })(window);

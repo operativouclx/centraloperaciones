@@ -16,6 +16,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <!-- Reporte mensual (Santander): módulos en reporte/ -->
 <script src="reporte/metricas.js"></script>
+<script src="reporte/tarjetas.js"></script>
 <script src="reporte/dashboard.js"></script>
 <script src="reporte/correo.js"></script>
 <script src="reporte/export-xlsx.js"></script>
@@ -461,6 +462,7 @@
       <select id="course-select" class="hidden"><option value="">Cargando...</option></select>
 
       <div id="cliente-resumen" class="hidden"></div>
+      <div id="cliente-tarjetas"></div>
 
       <div id="course-head" class="course-head hidden">
         <div>
@@ -1695,6 +1697,9 @@ const db = firebase.firestore();
         lastListaFinalUpload: data.lastListaFinalUpload || null,
         archived: !!data.archived,
         capturaManual: data.capturaManual === true,
+        cierreConvocatoria: data.cierreConvocatoria || null,
+        finCurso: data.finCurso || null,
+        baseAgosto: data.baseAgosto || null,
         convocatoriaStatus: data.convocatoriaStatus || "En progreso",
         operacionStatus: data.operacionStatus || "En progreso",
         ligaPlataforma: data.ligaPlataforma || "",
@@ -2470,6 +2475,69 @@ const db = firebase.firestore();
     renderTotalesCliente(totales, cli);
     pintarEstatusCursos(box, cli);
     box.classList.toggle("hidden", !box.querySelector("table"));
+    renderTarjetasCliente();
+  }
+
+  // ---- Tarjetas gráficas por curso (primera página del cliente) ----
+  let cacheBrevoTarjetas = null;
+  async function campaniasBrevoTarjetas(){
+    if(cacheBrevoTarjetas) return cacheBrevoTarjetas;
+    try{
+      const url = (window.EnviosUI && window.EnviosUI.URL_PUENTE) || null;
+      if(!url || !auth.currentUser) return [];
+      const r = await fetch(url, {method: "POST", body: JSON.stringify({idToken: await auth.currentUser.getIdToken(), accion: "campanias"})});
+      const j = await r.json();
+      cacheBrevoTarjetas = j.ok ? j.campanias : [];
+    }catch(e){ cacheBrevoTarjetas = []; }
+    return cacheBrevoTarjetas;
+  }
+  let tarjetasToken = 0;
+  async function renderTarjetasCliente(){
+    const box = document.getElementById("cliente-tarjetas");
+    if(!box) return;
+    const cli = CLIENTES.find(c => c.id === app.selectedCliente);
+    if(app.slug || !cli || !window.HomeTarjetas){ box.innerHTML = ""; return; }
+    const token = ++tarjetasToken, anio = new Date().getFullYear();
+    const lista = app.coursesIndex.filter(c => !c.archived && clienteDe(c) === app.selectedCliente && (c.anio || inferAnioLegacy(c.slug, c.displayName)) === anio)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+    if(!lista.length){ box.innerHTML = ""; return; }
+    box.innerHTML = '<div style="font-size:13px;color:var(--ink-soft);margin:10px 0;">Armando tarjetas por curso…</div>';
+    const camp = await campaniasBrevoTarjetas();
+    const hoy = Date.now();
+    const cursos = await Promise.all(lista.map(async c => {
+      let serieInsc = [], serieTasa = [];
+      try{
+        const q = await weeklyStatsColl(c.slug).orderBy("capturedAt").get();
+        q.docs.forEach(d => {
+          const x = d.data(), t = Date.parse(x.capturedAt), st = x.stats || {};
+          if(!isFinite(t)) return;
+          serieInsc.push({t, v: st.total || 0});
+          const ini = Math.max((st.total || 0) - (st.p0 || 0), 0);
+          if(ini > 0) serieTasa.push({t, v: (st.p4 || 0) / ini * 100});
+        });
+      }catch(e){}
+      const ini = iniciaronCurso(c), insc = inscritosCurso(c);
+      serieInsc.push({t: hoy, v: insc});
+      if(ini > 0) serieTasa.push({t: hoy, v: ((c.stats && c.stats.p4) || 0) / ini * 100});
+      const fam = c.familia || inferFamiliaLegacy(c.slug, c.displayName);
+      const metaInsc = (typeof c.metaConvocatoria === "number" && c.metaConvocatoria > 0) ? c.metaConvocatoria : inferMetaLegacy(fam, clienteDe(c), anio);
+      // Campañas de Brevo de esta semana cuyo nombre menciona el curso.
+      const clave = squash(c.displayName || "");
+      const delCurso = camp.filter(b => clave && squash(b.nombre || "").includes(clave));
+      const cs = HomeTarjetas.correosSemana(delCurso, hoy);
+      return {slug: c.slug, nombre: c.displayName, insc, ini, fin: (c.stats && c.stats.p4) || 0, nps: c.nps || null,
+        metaInsc, inscGrupo: metaInsc ? familiaInscritosTotal(fam, clienteDe(c), anio) : null,
+        cierre: c.cierreConvocatoria, finCurso: c.finCurso, serieInsc, serieTasa,
+        correos: cs.n ? cs : null, agosto: c.baseAgosto || null};
+    }));
+    if(token !== tarjetasToken) return;
+    HomeTarjetas.render(box, cursos, {hoy, guardar: async (slug, campos) => {
+      try{
+        await courseDoc(slug).set(campos, {merge: true});
+        const idx = app.coursesIndex.find(x => x.slug === slug); if(idx) Object.assign(idx, campos);
+        renderTarjetasCliente();
+      }catch(e){ alert("No se pudo guardar la fecha: " + e.message); }
+    }});
   }
   function renderTotalesCliente(box, cli){
     const anio = new Date().getFullYear();

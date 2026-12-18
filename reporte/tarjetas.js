@@ -1,0 +1,190 @@
+/* Tarjetas gráficas por curso para la primera página de cada cliente.
+   Parte pura (proyecciones) + dibujo. Sin dependencias; recibe los datos ya leídos. */
+(function(root){
+  const DIA = 86400000;
+  const META_TASA = 30, META_NPS = 85;
+
+  function dias(a, b){ return Math.round((b - a) / DIA); }
+  function pct(a, b){ return b > 0 ? a / b * 100 : 0; }
+  function r1(x){ return Math.round(x * 10) / 10; }
+
+  /* serie: [{t: ms, v: número}] ordenada. Ritmo = pendiente por día de los últimos puntos (hasta 4 semanas). */
+  function ritmoDiario(serie){
+    const s = (serie || []).filter(p => isFinite(p.v) && isFinite(p.t)).sort((a, b) => a.t - b.t);
+    if(s.length < 2) return null;
+    const fin = s[s.length - 1];
+    const desde = s.filter(p => fin.t - p.t <= 28 * DIA);
+    const ini = desde.length >= 2 ? desde[0] : s[s.length - 2];
+    const d = (fin.t - ini.t) / DIA;
+    return d > 0 ? (fin.v - ini.v) / d : null;
+  }
+
+  /* Inscripciones: ¿llegamos a la meta al cierre con el ritmo actual? */
+  function proyeccionInscritos(o){
+    // o: {actual, meta, serie, hoy, cierre}
+    if(!o.meta) return {estado: "sinMeta"};
+    if(!o.cierre) return {estado: "sinCierre", faltan: Math.max(o.meta - o.actual, 0)};
+    const restan = dias(o.hoy, o.cierre);
+    const faltan = Math.max(o.meta - o.actual, 0);
+    if(faltan === 0) return {estado: "cumplida", restan, faltan: 0};
+    if(restan <= 0) return {estado: "cerrada", restan: 0, faltan, final: o.actual, llega: false};
+    const ritmo = ritmoDiario(o.serie);
+    const necesarios = faltan / restan;
+    const final = ritmo === null ? null : Math.round(o.actual + Math.max(ritmo, 0) * restan);
+    return {estado: "abierta", restan, faltan, ritmo: ritmo === null ? null : r1(ritmo), necesarios: r1(necesarios), final, llega: final !== null && final >= o.meta};
+  }
+
+  /* Terminación: tasa (sobre iniciaron) proyectada a la fecha de fin del curso. */
+  function proyeccionTasa(o){
+    // o: {actual, serie (tasa por fecha), hoy, fin, meta}
+    const meta = o.meta || META_TASA;
+    if(o.actual >= meta) return {estado: "cumplida", meta};
+    const ritmo = ritmoDiario(o.serie);
+    if(ritmo === null) return {estado: "sinHistorial", meta};
+    const fin = o.fin || (o.hoy + 56 * DIA);
+    const restan = Math.max(dias(o.hoy, fin), 0);
+    const final = Math.min(o.actual + Math.max(ritmo, 0) * restan, 100);
+    return {estado: "abierta", meta, restan, ritmoSemana: r1(ritmo * 7), final: r1(final), llega: final >= meta, supuesto: !o.fin};
+  }
+
+  /* Correos de esta semana a partir de las campañas de Brevo: [{fecha, enviados, entregados, aperturas}] */
+  function correosSemana(campanias, hoy){
+    const lim = hoy - 7 * DIA;
+    return (campanias || []).reduce((a, c) => {
+      const t = Date.parse(String(c.fecha || "").slice(0, 10) + "T12:00:00Z");
+      if(!(t >= lim && t <= hoy + DIA)) return a;
+      a.enviados += c.enviados || 0; a.entregados += c.entregados || 0; a.aperturas += c.aperturas || 0; a.n++;
+      return a;
+    }, {enviados: 0, entregados: 0, aperturas: 0, n: 0});
+  }
+
+  const api = {ritmoDiario, proyeccionInscritos, proyeccionTasa, correosSemana, META_TASA, META_NPS};
+
+  /* ---------- dibujo ---------- */
+  if(typeof document !== "undefined"){
+    const VERDE = "#17835a", ROJO = "#c23a56", GRIS = "#8a8aab", AZUL = "#5c57d8", TEAL = "#0f8f8f";
+    const f0 = x => Math.round(x).toLocaleString("es-MX");
+    const f1 = x => r1(x).toLocaleString("es-MX");
+    const signo = x => (x >= 0 ? "+" : "") + x;
+    const esc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const col = (ok) => ok === null ? GRIS : (ok ? VERDE : ROJO);
+
+    function barra(valor, max, color, marca){
+      const w = Math.max(0, Math.min(100, max > 0 ? valor / max * 100 : 0));
+      return '<div style="position:relative;height:10px;background:#eceaf6;border-radius:6px;margin-top:6px;">' +
+        '<div style="width:' + w + '%;height:100%;background:' + color + ';border-radius:6px;"></div>' +
+        (marca != null ? '<div title="Meta" style="position:absolute;left:' + Math.min(marca, 100) + '%;top:-3px;width:2px;height:16px;background:#0e0e55;"></div>' : '') + '</div>';
+    }
+    function tile(titulo, grande, sub, color, barraHtml){
+      return '<div style="flex:1;min-width:150px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;">' +
+        '<div style="font-size:11.5px;color:var(--ink-soft);font-weight:600;">' + titulo + '</div>' +
+        '<div style="font-size:26px;font-weight:700;color:' + color + ';line-height:1.2;">' + grande + '</div>' +
+        '<div style="font-size:12px;color:' + color + ';font-weight:600;">' + sub + '</div>' + (barraHtml || "") + '</div>';
+    }
+    function spark(serie, proy, meta, color){
+      // serie: [{t,v}], proy: {t,v} punto final proyectado (opcional)
+      const W = 260, H = 70, P = 6;
+      const pts = serie.slice();
+      if(pts.length < 2) return '<div style="font-size:12px;color:var(--ink-soft);height:' + H + 'px;display:flex;align-items:center;">Aún sin historial semanal suficiente</div>';
+      const todos = pts.concat(proy ? [proy] : []);
+      const t0 = todos[0].t, t1 = todos[todos.length - 1].t || t0 + 1;
+      const vmax = Math.max.apply(null, todos.map(p => p.v).concat(meta ? [meta] : [])) * 1.08 || 1;
+      const X = t => P + (t - t0) / Math.max(t1 - t0, 1) * (W - 2 * P);
+      const Y = v => H - P - v / vmax * (H - 2 * P);
+      const d = pts.map((p, i) => (i ? "L" : "M") + X(p.t).toFixed(1) + " " + Y(p.v).toFixed(1)).join(" ");
+      let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" role="img">';
+      if(meta) s += '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + Y(meta).toFixed(1) + '" y2="' + Y(meta).toFixed(1) + '" stroke="#0e0e55" stroke-dasharray="4 3" stroke-width="1"/>';
+      s += '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2.4"/>';
+      const u = pts[pts.length - 1];
+      if(proy) s += '<line x1="' + X(u.t).toFixed(1) + '" y1="' + Y(u.v).toFixed(1) + '" x2="' + X(proy.t).toFixed(1) + '" y2="' + Y(proy.v).toFixed(1) + '" stroke="' + color + '" stroke-dasharray="4 3" stroke-width="2"/>';
+      s += '<circle cx="' + X(u.t).toFixed(1) + '" cy="' + Y(u.v).toFixed(1) + '" r="3.5" fill="' + color + '"/></svg>';
+      return s;
+    }
+    function fechaInput(id, valor, etiqueta){
+      return '<label style="font-size:11.5px;color:var(--ink-soft);display:inline-flex;gap:4px;align-items:center;">' + etiqueta +
+        '<input type="date" data-k="' + id + '" value="' + esc(valor || "") + '" style="font-size:12px;padding:2px 4px;border:1px solid var(--line);border-radius:6px;"></label>';
+    }
+
+    /* c: {slug,nombre,insc,ini,fin,nps:{score,total}|null,metaInsc,cierre,finCurso,serieInsc,serieTasa,correos,agosto}
+       ctx: {hoy, guardar(slug, campos)} */
+    function tarjeta(c, ctx){
+      const tasa = pct(c.fin, c.ini), pctIni = pct(c.ini, c.insc);
+      const okTasa = c.ini ? tasa >= META_TASA : null;
+      const okNps = c.nps && c.nps.total ? c.nps.score >= META_NPS : null;
+      const base = c.inscGrupo != null ? c.inscGrupo : c.insc;
+      const pctMeta = c.metaInsc ? pct(base, c.metaInsc) : null;
+      const okInsc = pctMeta === null ? null : pctMeta >= 100;
+
+      const tiles =
+        tile("Inscritos", f0(c.insc), pctMeta === null ? "Sin meta definida" : f0(pctMeta) + "% de la meta (" + f0(c.metaInsc) + (c.inscGrupo != null && c.inscGrupo !== c.insc ? ", suma de ediciones: " + f0(c.inscGrupo) : "") + ")", col(okInsc), pctMeta === null ? "" : barra(base, c.metaInsc, col(okInsc), null)) +
+        tile("Iniciaron", f0(c.ini), f1(pctIni) + "% sobre inscritos", AZUL, barra(c.ini, c.insc, AZUL, null)) +
+        tile("Terminaron", f0(c.fin), c.ini ? f1(tasa) + "% sobre iniciaron · meta " + META_TASA + "%" : "Aún sin iniciados", col(okTasa), c.ini ? barra(tasa, 100, col(okTasa), META_TASA) : "") +
+        tile("NPS", c.nps && c.nps.total ? signo(c.nps.score) : "—", c.nps && c.nps.total ? c.nps.total.toLocaleString("es-MX") + " resp. · meta " + META_NPS : "Sin respuestas · meta " + META_NPS, col(okNps), c.nps && c.nps.total ? barra(Math.max(c.nps.score, 0), 100, col(okNps), META_NPS) : "");
+
+      // correos
+      let correos;
+      if(!c.correos) correos = '<div style="font-size:12.5px;color:var(--ink-soft);">Sin campañas de Brevo esta semana para este curso.</div>';
+      else {
+        const k = c.correos;
+        correos = '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">' +
+          '<div><b style="font-size:20px;">' + f0(k.enviados) + '</b><div style="color:var(--ink-soft);font-size:11.5px;">enviados</div></div>' +
+          '<div><b style="font-size:20px;">' + f0(k.entregados) + '</b><div style="color:var(--ink-soft);font-size:11.5px;">llegaron (' + f1(pct(k.entregados, k.enviados)) + '%)</div></div>' +
+          '<div><b style="font-size:20px;">' + f0(k.aperturas) + '</b><div style="color:var(--ink-soft);font-size:11.5px;">abiertos (' + f1(pct(k.aperturas, k.entregados)) + '%)</div></div></div>';
+      }
+
+      // contraste agosto
+      let ag;
+      if(!c.agosto) ag = '<div style="font-size:12.5px;color:var(--ink-soft);">Sin métricas de agosto capturadas.</div>';
+      else {
+        const a = c.agosto, ta = a.ini ? pct(a.fin, a.ini) : null;
+        const fila = (n, ahora, antes, unidad) => '<tr><td style="padding:2px 8px 2px 0;color:var(--ink-soft);">' + n + '</td><td style="padding:2px 8px;">' + antes + '</td><td style="padding:2px 8px;font-weight:600;">' + ahora + '</td><td style="padding:2px 0;font-weight:600;color:' + (ahora - antes >= 0 ? VERDE : ROJO) + ';">' + signo(r1(ahora - antes)) + unidad + '</td></tr>';
+        ag = '<table style="border-collapse:collapse;font-size:12.5px;"><tr style="color:var(--ink-soft);font-size:11.5px;"><td></td><td style="padding:0 8px;">Agosto</td><td style="padding:0 8px;">Hoy</td><td>Cambio</td></tr>' +
+          (a.insc != null ? fila("Inscritos", c.insc, a.insc, "") : "") + (a.ini != null ? fila("Iniciaron", c.ini, a.ini, "") : "") +
+          (ta !== null ? fila("Tasa de término", r1(tasa), r1(ta), " pp") : (a.tasa != null ? fila("Tasa de término", r1(tasa), a.tasa, " pp") : "")) +
+          (a.nps != null && c.nps && c.nps.total ? fila("NPS", c.nps.score, a.nps, " pts") : "") + '</table>';
+      }
+
+      // tendencias
+      const hoy = ctx.hoy;
+      const pi = proyeccionInscritos({actual: base, meta: c.metaInsc, serie: c.serieInsc, hoy, cierre: c.cierre ? Date.parse(c.cierre + "T12:00:00Z") : null});
+      let txtI;
+      if(pi.estado === "sinMeta") txtI = "Define la meta de inscritos para proyectar.";
+      else if(pi.estado === "sinCierre") txtI = "Faltan " + f0(pi.faltan) + " para la meta. Captura la fecha de cierre para proyectar.";
+      else if(pi.estado === "cumplida") txtI = "Meta cumplida.";
+      else if(pi.estado === "cerrada") txtI = "Convocatoria cerrada con " + f0(base) + " de " + f0(c.metaInsc) + ".";
+      else txtI = (pi.llega ? '<b style="color:' + VERDE + '">Sí llegamos</b>' : '<b style="color:' + ROJO + '">No llegamos</b>') + " a la meta: cerraríamos en " + (pi.final === null ? "—" : f0(pi.final)) + " con el ritmo actual (" + (pi.ritmo === null ? "—" : f1(pi.ritmo)) + " por día). Quedan " + pi.restan + " días: hay que cerrar <b>" + f1(pi.necesarios) + " por día</b> (" + f0(pi.faltan) + " faltan).";
+      const finI = pi.estado === "abierta" && pi.final !== null ? {t: Date.parse(c.cierre + "T12:00:00Z"), v: pi.final} : null;
+
+      const pt = proyeccionTasa({actual: tasa, serie: c.serieTasa, hoy, fin: c.finCurso ? Date.parse(c.finCurso + "T12:00:00Z") : null, meta: META_TASA});
+      let txtT;
+      if(!c.ini) txtT = "Aún nadie inicia: sin tendencia.";
+      else if(pt.estado === "cumplida") txtT = "La tasa ya supera la meta de " + META_TASA + "%.";
+      else if(pt.estado === "sinHistorial") txtT = "Necesito al menos dos cortes semanales para proyectar.";
+      else txtT = (pt.llega ? '<b style="color:' + VERDE + '">Sí llegaríamos</b>' : '<b style="color:' + ROJO + '">No llegaríamos</b>') + " al " + META_TASA + "%: terminaríamos en " + f1(pt.final) + "% (" + signo(pt.ritmoSemana) + " pp por semana)" + (pt.supuesto ? " · supuesto: 8 semanas, captura el fin del curso" : "") + ".";
+      const finT = pt.estado === "abierta" ? {t: hoy + pt.restan * DIA, v: pt.final} : null;
+
+      return '<div data-slug="' + esc(c.slug) + '" style="background:#f7f6fd;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
+        '<div style="font-size:17px;font-weight:700;">' + esc(c.nombre) + '</div>' +
+        '<div style="display:flex;gap:12px;flex-wrap:wrap;">' + fechaInput("cierreConvocatoria", c.cierre, "Cierra convocatoria") + fechaInput("finCurso", c.finCurso, "Fin del curso") + '</div></div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' + tiles + '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">' +
+        '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Correos esta semana</div>' + correos + '</div>' +
+        '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Contraste con agosto</div>' + ag + '</div>' +
+        '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;">Tendencia de inscripciones</div>' + spark(c.serieInsc || [], finI, c.metaInsc, TEAL) + '<div style="font-size:12.5px;">' + txtI + '</div></div>' +
+        '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;">Tendencia de terminación</div>' + spark(c.serieTasa || [], finT, META_TASA, AZUL) + '<div style="font-size:12.5px;">' + txtT + '</div></div>' +
+        '</div></div>';
+    }
+
+    api.render = function(box, cursos, ctx){
+      box.innerHTML = cursos.map(c => tarjeta(c, ctx)).join("");
+      box.querySelectorAll("input[type=date]").forEach(inp => inp.addEventListener("change", () => {
+        const slug = inp.closest("[data-slug]").getAttribute("data-slug");
+        const campos = {}; campos[inp.getAttribute("data-k")] = inp.value || null;
+        ctx.guardar(slug, campos);
+      }));
+    };
+  }
+
+  if(typeof module !== "undefined" && module.exports) module.exports = api; else root.HomeTarjetas = api;
+})(typeof window !== "undefined" ? window : this);
