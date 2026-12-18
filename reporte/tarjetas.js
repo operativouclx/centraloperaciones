@@ -53,7 +53,7 @@
     return (campanias || []).reduce((a, c) => {
       const t = Date.parse(String(c.fecha || "").slice(0, 10) + "T12:00:00Z");
       if(!(t >= lim && t <= hoy + DIA)) return a;
-      a.enviados += c.enviados || 0; a.entregados += c.entregados || 0; a.aperturas += c.aperturas || 0; a.n++;
+      a.enviados += c.enviados || 0; a.entregados += c.entregados || 0; a.aperturas += Math.min(c.aperturas || 0, c.entregados || 0); a.n++;
       return a;
     }, {enviados: 0, entregados: 0, aperturas: 0, n: 0});
   }
