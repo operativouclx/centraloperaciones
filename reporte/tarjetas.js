@@ -58,7 +58,53 @@
     }, {enviados: 0, entregados: 0, aperturas: 0, n: 0});
   }
 
-  const api = {ritmoDiario, proyeccionInscritos, proyeccionTasa, correosSemana, META_TASA, META_NPS};
+  /* Une las generaciones de una misma familia en una sola tarjeta; cada generación queda en `gens`. */
+  function seriesDe(serie){
+    return {
+      serieInsc: serie.map(p => ({t: p.t, v: p.insc})),
+      serieTasa: serie.filter(p => p.ini > 0).map(p => ({t: p.t, v: p.fin / p.ini * 100}))
+    };
+  }
+  function agrupar(recs){
+    const SEM = 7 * DIA, out = [], porFam = {};
+    recs.forEach(r => {
+      if(r.familia){ (porFam[r.familia] = porFam[r.familia] || []).push(r); } else out.push([r]);
+    });
+    const orden = [];
+    recs.forEach(r => { if(!r.familia){ return; } if(orden.indexOf(r.familia) < 0) orden.push(r.familia); });
+    const grupos = out.concat(orden.map(f => porFam[f]));
+    return grupos.map(g => {
+      if(g.length === 1){
+        const r = g[0], sr = seriesDe(r.serie || []);
+        return Object.assign({}, r, sr, {gens: null});
+      }
+      const suma = k => g.reduce((a, r) => a + (r[k] || 0), 0);
+      const nps = g.reduce((a, r) => r.nps && r.nps.total ? {promotores: a.promotores + (r.nps.promotores || 0), pasivos: a.pasivos + (r.nps.pasivos || 0), detractores: a.detractores + (r.nps.detractores || 0), total: a.total + r.nps.total} : a, {promotores: 0, pasivos: 0, detractores: 0, total: 0});
+      nps.score = nps.total ? Math.round((nps.promotores - nps.detractores) / nps.total * 100) : null;
+      // Serie combinada: por semana, suma del último valor conocido de cada generación.
+      const ts = []; g.forEach(r => (r.serie || []).forEach(p => ts.push(Math.round(p.t / SEM)))); 
+      const cubos = Array.from(new Set(ts)).sort((a, b) => a - b);
+      const serie = cubos.map(c => {
+        const tt = c * SEM + SEM - 1, o = {t: Math.min(tt, Math.max.apply(null, g.map(r => (r.serie || []).length ? r.serie[r.serie.length - 1].t : 0))), insc: 0, ini: 0, fin: 0};
+        g.forEach(r => { const prev = (r.serie || []).filter(p => p.t <= tt); const u = prev[prev.length - 1]; if(u){ o.insc += u.insc; o.ini += u.ini; o.fin += u.fin; } });
+        return o;
+      });
+      const sr = seriesDe(serie);
+      const k = g.filter(r => r.correos).reduce((a, r) => ({enviados: a.enviados + r.correos.enviados, entregados: a.entregados + r.correos.entregados, aperturas: a.aperturas + r.correos.aperturas, n: a.n + r.correos.n}), {enviados: 0, entregados: 0, aperturas: 0, n: 0});
+      const fechas = key => g.map(r => r[key]).filter(Boolean).sort();
+      const ag = g.filter(r => r.agosto);
+      return {
+        slug: g[0].slug, familia: g[0].familia, nombre: g[0].familia, insc: suma("insc"), ini: suma("ini"), fin: suma("fin"),
+        nps: nps.total ? nps : null, metaInsc: g.map(r => r.metaInsc).filter(Boolean)[0] || null, inscGrupo: null,
+        cierre: fechas("cierre").slice(-1)[0] || null, finCurso: fechas("finCurso").slice(-1)[0] || null,
+        serieInsc: sr.serieInsc, serieTasa: sr.serieTasa, correos: k.n ? k : null,
+        agosto: ag.length === g.length ? ag.reduce((a, r) => ({insc: (a.insc || 0) + (r.agosto.insc || 0), ini: (a.ini || 0) + (r.agosto.ini || 0), fin: (a.fin || 0) + (r.agosto.fin || 0)}), {}) : null,
+        gens: g.map(r => ({slug: r.slug, nombre: r.nombre, insc: r.insc, ini: r.ini, fin: r.fin, nps: r.nps, cierre: r.cierre, finCurso: r.finCurso}))
+      };
+    });
+  }
+
+  const api = {agrupar, ritmoDiario, proyeccionInscritos, proyeccionTasa, correosSemana, META_TASA, META_NPS};
 
   /* ---------- dibujo ---------- */
   if(typeof document !== "undefined"){
@@ -166,20 +212,37 @@
       return '<div data-slug="' + esc(c.slug) + '" style="background:#f7f6fd;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
         '<div style="font-size:17px;font-weight:700;">' + esc(c.nombre) + '</div>' +
-        '<div style="display:flex;gap:12px;flex-wrap:wrap;">' + fechaInput("cierreConvocatoria", c.cierre, "Cierra convocatoria") + fechaInput("finCurso", c.finCurso, "Fin del curso") + '</div></div>' +
-        '<div data-extra="1" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;"></div>' +
+        (c.gens ? '<div style="font-size:12px;color:var(--ink-soft);">' + c.gens.length + ' generaciones unificadas</div>' : '<div style="display:flex;gap:12px;flex-wrap:wrap;">' + fechaInput("cierreConvocatoria", c.cierre, "Cierra convocatoria") + fechaInput("finCurso", c.finCurso, "Fin del curso") + '</div>') + '</div>' +
+        (c.gens ? '' : '<div data-extra="' + esc(c.slug) + '" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;"></div>') +
         '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' + tiles + '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">' +
         '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Correos esta semana</div>' + correos + '</div>' +
         '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">Contraste con agosto</div>' + ag + '</div>' +
         '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;">Tendencia de inscripciones</div>' + spark(c.serieInsc || [], finI, c.metaInsc, TEAL) + '<div style="font-size:12.5px;">' + txtI + '</div></div>' +
         '<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;"><div style="font-size:12px;font-weight:700;">Tendencia de terminación</div>' + spark(c.serieTasa || [], finT, META_TASA, AZUL) + '<div style="font-size:12.5px;">' + txtT + '</div></div>' +
-        '</div></div>';
+        '</div>' + detalleGens(c) + '</div>';
+    }
+    function detalleGens(c){
+      if(!c.gens) return "";
+      const fila = g => {
+        const ta = g.ini ? pct(g.fin, g.ini) : null, okT = ta === null ? null : ta >= META_TASA;
+        const okN = g.nps && g.nps.total ? g.nps.score >= META_NPS : null;
+        return '<div data-slug="' + esc(g.slug) + '" style="border-top:1px solid var(--line);padding:10px 0;">' +
+          '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;">' +
+          '<b style="min-width:150px;">' + esc(g.nombre) + '</b>' +
+          '<span style="font-size:13px;">Inscritos <b>' + f0(g.insc) + '</b></span>' +
+          '<span style="font-size:13px;">Iniciaron <b>' + f0(g.ini) + '</b> <span style="color:var(--ink-soft);">(' + f1(pct(g.ini, g.insc)) + '%)</span></span>' +
+          '<span style="font-size:13px;">Terminaron <b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="color:' + col(okT) + ';font-weight:600;">' + (ta === null ? "—" : f1(ta) + "%") + '</span></span>' +
+          '<span style="font-size:13px;">NPS <b style="color:' + col(okN) + '">' + (g.nps && g.nps.total ? signo(g.nps.score) : "—") + '</b></span></div>' +
+          '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:6px;">' + fechaInput("cierreConvocatoria", g.cierre, "Cierra convocatoria") + fechaInput("finCurso", g.finCurso, "Fin del curso") + '</div>' +
+          '<div data-extra="' + esc(g.slug) + '" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;"></div></div>';
+      };
+      return '<div style="margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 14px 2px;"><div style="font-size:12px;font-weight:700;padding-top:8px;">Detalle por generación</div>' + c.gens.map(fila).join("") + '</div>';
     }
 
     api.render = function(box, cursos, ctx){
       box.innerHTML = cursos.map(c => tarjeta(c, ctx)).join("");
-      if(ctx.extras) box.querySelectorAll("[data-slug]").forEach(n => ctx.extras(n.getAttribute("data-slug"), n.querySelector("[data-extra]")));
+      if(ctx.extras) box.querySelectorAll("[data-extra]").forEach(n => ctx.extras(n.getAttribute("data-extra"), n));
       box.querySelectorAll("input[type=date]").forEach(inp => inp.addEventListener("change", () => {
         const slug = inp.closest("[data-slug]").getAttribute("data-slug");
         const campos = {}; campos[inp.getAttribute("data-k")] = inp.value || null;

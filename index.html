@@ -2486,32 +2486,30 @@ const db = firebase.firestore();
     box.innerHTML = '<div style="font-size:13px;color:var(--ink-soft);margin:10px 0;">Armando tarjetas por curso…</div>';
     const camp = await campaniasBrevoTarjetas();
     const hoy = Date.now();
-    const cursos = await Promise.all(lista.map(async c => {
-      let serieInsc = [], serieTasa = [];
+    const recs = await Promise.all(lista.map(async c => {
+      const serie = [];
       try{
         const q = await weeklyStatsColl(c.slug).orderBy("capturedAt").get();
         q.docs.forEach(d => {
           const x = d.data(), t = Date.parse(x.capturedAt), st = x.stats || {};
           if(!isFinite(t)) return;
-          serieInsc.push({t, v: st.total || 0});
-          const ini = Math.max((st.total || 0) - (st.p0 || 0), 0);
-          if(ini > 0) serieTasa.push({t, v: (st.p4 || 0) / ini * 100});
+          serie.push({t, insc: st.total || 0, ini: Math.max((st.total || 0) - (st.p0 || 0), 0), fin: st.p4 || 0});
         });
       }catch(e){}
-      const ini = iniciaronCurso(c), insc = inscritosCurso(c);
-      serieInsc.push({t: hoy, v: insc});
-      if(ini > 0) serieTasa.push({t: hoy, v: ((c.stats && c.stats.p4) || 0) / ini * 100});
+      const ini = iniciaronCurso(c), insc = inscritosCurso(c), fin = (c.stats && c.stats.p4) || 0;
+      serie.push({t: hoy, insc, ini, fin});
       const fam = c.familia || inferFamiliaLegacy(c.slug, c.displayName);
       const metaInsc = (typeof c.metaConvocatoria === "number" && c.metaConvocatoria > 0) ? c.metaConvocatoria : inferMetaLegacy(fam, clienteDe(c), anio);
       // Campañas de Brevo de esta semana cuyo nombre menciona el curso.
       const clave = squash(c.displayName || "");
       const delCurso = camp.filter(b => clave && squash(b.nombre || "").includes(clave));
       const cs = HomeTarjetas.correosSemana(delCurso, hoy);
-      return {slug: c.slug, nombre: c.displayName, insc, ini, fin: (c.stats && c.stats.p4) || 0, nps: c.nps || null,
+      return {slug: c.slug, nombre: c.displayName, familia: fam || null, insc, ini, fin, nps: c.nps || null,
         metaInsc, inscGrupo: metaInsc ? familiaInscritosTotal(fam, clienteDe(c), anio) : null,
-        cierre: c.cierreConvocatoria, finCurso: c.finCurso, serieInsc, serieTasa,
+        cierre: c.cierreConvocatoria, finCurso: c.finCurso, serie,
         correos: cs.n ? cs : null, agosto: c.baseAgosto || null};
     }));
+    const cursos = HomeTarjetas.agrupar(recs);
     if(token !== tarjetasToken) return;
     HomeTarjetas.render(box, cursos, {hoy, extras: (slug, nodo) => estatusEnTarjeta(slug, nodo), guardar: async (slug, campos) => {
       try{
