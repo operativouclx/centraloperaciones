@@ -165,7 +165,7 @@
       const tiles =
         tile("Inscritos", f0(c.insc), pctMeta === null ? "Sin meta definida" : f0(pctMeta) + "% de la meta (" + f0(c.metaInsc) + (c.inscGrupo != null && c.inscGrupo !== c.insc ? ", suma de ediciones: " + f0(c.inscGrupo) : "") + ")", col(okInsc), pctMeta === null ? "" : barra(base, c.metaInsc, col(okInsc), null)) +
         tile("Iniciaron", f0(c.ini), f1(pctIni) + "% sobre inscritos", AZUL, barra(c.ini, c.insc, AZUL, null)) +
-        tile("Terminaron", f0(c.fin), c.insc ? f1(tasa) + "% sobre inscritos · meta " + META_TASA + "%" : "Sin inscritos", col(okTasa), c.insc ? barra(tasa, 100, col(okTasa), META_TASA) + '<div style="font-size:11.5px;color:var(--ink-soft);margin-top:5px;">' + (c.ini ? 'vs <b>' + f1(tasaIni) + '%</b> sobre iniciaron' : 'sin iniciados todavía') + '</div>' : "") +
+        tile("Terminaron (sobre iniciaron)", c.ini ? f1(tasaIni) + "%" : "—", f0(c.fin) + " personas", AZUL, c.ini ? barra(tasaIni, 100, AZUL, null) : "") .replace(/<\/div>$/, (c.insc ? '<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-soft);">Sobre inscritos: <b style="font-size:15px;color:' + col(okTasa) + '">' + f1(tasa) + '%</b> <span style="color:' + col(okTasa) + ';font-weight:600;">· meta ' + META_TASA + '%</span></div>' : '') + '</div>') +
         tile("NPS", c.nps && c.nps.total ? signo(c.nps.score) : "—", c.nps && c.nps.total ? c.nps.total.toLocaleString("es-MX") + " resp. · meta " + META_NPS : "Sin respuestas · meta " + META_NPS, col(okNps), c.nps && c.nps.total ? barra(Math.max(c.nps.score, 0), 100, col(okNps), META_NPS) : "");
 
       // correos
@@ -173,12 +173,12 @@
       if(!c.correos) correos = '<div style="font-size:12.5px;color:var(--ink-soft);">Sin campañas de Brevo esta semana para este curso.</div>';
       else {
         const k = c.correos;
-        const caja = (n, r, extra) => '<div><b style="font-size:20px;">' + n + '</b><div style="color:var(--ink-soft);font-size:11.5px;">' + r + '</div>' + (extra || '') + '</div>';
-        correos = '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">' +
-          caja(f0(k.n), k.n === 1 ? "campaña" : "campañas") +
-          caja(f0(k.enviados), "correos enviados en total") +
-          caja(f0(k.entregados), "llegaron", '<div style="font-size:11.5px;font-weight:600;">' + f1(pct(k.entregados, k.enviados)) + '% de los enviados</div>') +
-          caja(f0(k.aperturas), "abiertos", '<div style="font-size:11.5px;font-weight:600;">' + f1(pct(k.aperturas, k.entregados)) + '% de los que llegaron</div>') + '</div>';
+        const fila = (etq, n, w, color, nota) => '<div style="margin-top:7px;"><div style="display:flex;justify-content:space-between;font-size:12px;"><span style="color:var(--ink-soft);font-weight:600;">' + etq + '</span><span><b style="font-size:14px;">' + f0(n) + '</b>' + (nota ? ' <span style="color:' + color + ';font-weight:700;">' + nota + '</span>' : '') + '</span></div>' +
+          '<div style="height:12px;background:#eceaf6;border-radius:6px;margin-top:3px;"><div style="width:' + Math.max(n > 0 ? 2 : 0, Math.min(100, w)) + '%;height:100%;background:' + color + ';border-radius:6px;"></div></div></div>';
+        correos = '<div style="font-size:12.5px;color:var(--ink-soft);"><b style="font-size:18px;color:var(--ink);">' + f0(k.n) + '</b> ' + (k.n === 1 ? "campaña" : "campañas") + ' enviadas esta semana</div>' +
+          fila("Correos enviados", k.enviados, 100, AZUL, "") +
+          fila("Llegaron", k.entregados, pct(k.entregados, k.enviados), AZUL, f1(pct(k.entregados, k.enviados)) + "% de los enviados") +
+          fila("Abiertos", k.aperturas, pct(k.aperturas, k.enviados), AZUL, f1(pct(k.aperturas, k.entregados)) + "% de los que llegaron");
       }
 
       // contraste agosto
