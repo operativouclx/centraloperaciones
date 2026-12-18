@@ -2447,7 +2447,7 @@ const db = firebase.firestore();
     if(!box) return;
     box.innerHTML = "";
     const cli = CLIENTES.find(c => c.id === app.selectedCliente);
-    if(app.slug || !cli){ box.classList.add("hidden"); return; }
+    if(app.slug || !cli){ box.classList.add("hidden"); tarjetasToken++; const tj = document.getElementById("cliente-tarjetas"); if(tj) tj.innerHTML = ""; return; }
     const totales = document.createElement("div");
     box.appendChild(totales);
     renderTotalesCliente(totales, cli);
@@ -2510,7 +2510,7 @@ const db = firebase.firestore();
         correos: cs.n ? cs : null, agosto: c.baseAgosto || null};
     }));
     const cursos = HomeTarjetas.agrupar(recs);
-    if(token !== tarjetasToken) return;
+    if(token !== tarjetasToken || app.slug) return;
     HomeTarjetas.render(box, cursos, {hoy, extras: (slug, nodo) => estatusEnTarjeta(slug, nodo), guardar: async (slug, campos) => {
       try{
         await courseDoc(slug).set(campos, {merge: true});
