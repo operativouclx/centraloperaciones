@@ -3855,7 +3855,7 @@ const db = firebase.firestore();
       const campus = (CAMPUS.find(c => liga.indexOf(c[0]) >= 0) || [])[1];
       if(!campus || !meta.moodleCurso){ alert("Este curso todavía no está conectado a Moodle por servicios web (falta la liga de plataforma o el nombre corto del curso). Usa «Subir Plataforma»."); return; }
       if(!confirm("Voy a leer de Moodle el avance de " + (meta.moodleGrupo ? "el grupo " + meta.moodleGrupo : "todo el curso") + " y cruzarlo con la tabla madre, como al subir un reporte de plataforma. ¿Continuar?")) return;
-      btn.disabled = true; const txtBtn = btn.textContent;
+      btn.disabled = true; const txtBtn = btn.textContent; const slugInicio = app.slug;
       try{
         const idToken = await auth.currentUser.getIdToken();
         const filas = []; let desde = 0, total = null;
@@ -3876,6 +3876,7 @@ const db = firebase.firestore();
         const std = buildStd("plataforma", meta.moodleGrupo || "", {headers, rows});
         if(std.errors.length){ alert("No se pudo armar el reporte: " + std.errors.join(" ")); return; }
         const nombreArchivo = "Moodle (automático) " + todayISO();
+        if(app.slug !== slugInicio){ alert("Cambiaste de curso mientras se leía Moodle. No guardé nada para no mezclar datos; vuelve a abrir el curso y repite."); return; }
         const r = await aplicarPlataforma(std, nombreArchivo);
         if(!r) return;
         // Respuestas de la encuesta de satisfacción: una por persona, se reemplaza en cada corrida.
