@@ -101,7 +101,7 @@
         const hechos = [], fallos = [];
         for(const c of codigos){
           try{
-            const j = await enviarGrupo(c, grupos[c], d, false);
+            const j = await enviarEnPartes(c, grupos[c], d);
             if(j.ok){ await d.marcar(c, grupos[c], hoy); hechos.push(c + " (" + j.destinatarios + ")"); }
             else fallos.push(c + ": " + j.error);
           }catch(err){ fallos.push(c + ": " + err.message); }
@@ -126,10 +126,11 @@
           catch(err){ e.target.disabled = false; alert("No se pudo registrar: " + err.message); }
         }),
         boton("Enviar solo este correo (" + lista.length + ")", async e => {
-          if(!confirm("Se enviará por Brevo SOLO «" + R.CORREOS[c] + "» a " + lista.length + " personas de este curso. ¿Confirmas?")) return;
+          const partes = Math.ceil(lista.length / TOPE_PARTE);
+          if(!confirm("Se enviará por Brevo SOLO «" + R.CORREOS[c] + "» a " + lista.length + " personas de este curso" + (partes > 1 ? ", en " + partes + " partes de hasta " + TOPE_PARTE + " (una campaña por parte)" : "") + ". ¿Confirmas?")) return;
           e.target.disabled = true;
           try{
-            const j = await enviarGrupo(c, lista, d, false);
+            const j = await enviarEnPartes(c, lista, d);
             if(j.ok){ await d.marcar(c, lista, hoy); alert("Enviado: " + c + " a " + j.destinatarios + " personas (campaña Brevo #" + j.campania + ")."); }
             else{ e.target.disabled = false; alert("No se envió: " + j.error); }
           }catch(err){ e.target.disabled = false; alert("No se pudo enviar: " + err.message); }
@@ -204,6 +205,25 @@
       destinatarios: prueba ? [] : lista.map(p => ({email: String(d.correo(p)).trim().toLowerCase(), atributos: d.atributos(p)}))
     })});
     return await r.json();
+  }
+
+  // El puente tiene un tope por envío (1500). Un grupo más grande se manda en partes seguidas,
+  // cada una como su campaña. Lo que sí salió queda marcado aunque una parte posterior falle,
+  // para no repetirlo.
+  const TOPE_PARTE = 1500;
+  async function enviarEnPartes(codigo, lista, d){
+    let enviados = 0, campanias = [];
+    for(let i = 0; i < lista.length; i += TOPE_PARTE){
+      const parte = lista.slice(i, i + TOPE_PARTE);
+      let j;
+      try{ j = await enviarGrupo(codigo, parte, d, false); }catch(err){ j = {ok: false, error: err.message}; }
+      if(!j.ok){
+        if(enviados) await d.marcar(codigo, lista.slice(0, i), d.hoy());
+        return {ok: false, error: (enviados ? "Salieron " + enviados + " de " + lista.length + " (ya quedaron marcados); la parte siguiente falló: " : "") + j.error, enviados};
+      }
+      enviados += j.destinatarios || parte.length; campanias.push(j.campania);
+    }
+    return {ok: true, destinatarios: enviados, campania: campanias.join(", #"), partes: campanias.length};
   }
 
   // ---- Plantillas: ver y modificar el HTML de cada correo ----
