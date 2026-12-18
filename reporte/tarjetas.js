@@ -239,7 +239,7 @@
         const td = 'style="padding:7px 8px 7px 0;border-top:1px solid var(--line);vertical-align:top;font-size:12.5px;"';
         return '<tr data-slug="' + esc(g.slug) + '">' +
           '<td ' + td + '><b>' + esc(g.nombre) + '</b>' +
-            '<details style="margin-top:3px;"><summary style="cursor:pointer;font-size:11px;color:var(--ink-soft);">estatus y liga</summary><div data-extra="' + esc(g.slug) + '" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px;"></div></details></td>' +
+            '<details open style="margin-top:3px;"><summary style="cursor:pointer;font-size:11px;color:var(--ink-soft);">Estatus y liga</summary><div data-extra="' + esc(g.slug) + '" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px;"></div></details></td>' +
           '<td ' + td + '><b>' + f0(g.insc) + '</b></td>' +
           '<td ' + td + '><b>' + f0(g.ini) + '</b> <span style="color:var(--ink-soft);">' + f1(pct(g.ini, g.insc)) + '%</span>' + mini(g.ini, g.insc, AZUL) + '</td>' +
           '<td ' + td + '><b style="color:' + col(okT) + '">' + f0(g.fin) + '</b> <span style="font-weight:600;color:' + col(okT) + '">' + (ta === null ? "—" : f1(ta) + "%") + '</span>' + (ta === null ? "" : mini(ta, 100, col(okT), META_TASA)) + '<div style="font-size:11px;color:var(--ink-soft);margin-top:2px;">vs <b style="color:' + col(tai === null ? null : tai >= META_TASA) + '">' + (tai === null ? "—" : f1(tai) + "%") + '</b> s/ iniciaron (meta ' + META_TASA + '%)</div></td>' +
