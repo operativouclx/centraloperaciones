@@ -94,7 +94,7 @@
       const fechas = key => g.map(r => r[key]).filter(Boolean).sort();
       const ag = g.filter(r => r.agosto);
       return {
-        slug: g[0].slug, familia: g[0].familia, nombre: g[0].familia, insc: suma("insc"), ini: suma("ini"), fin: suma("fin"),
+        slug: g[0].slug, familia: g[0].familia, clienteId: g[0].clienteId, anio: g[0].anio, nombre: g[0].familia, insc: suma("insc"), ini: suma("ini"), fin: suma("fin"),
         nps: nps.total ? nps : null, metaInsc: g.map(r => r.metaInsc).filter(Boolean)[0] || null, inscGrupo: null,
         cierre: fechas("cierre").slice(-1)[0] || null, finCurso: fechas("finCurso").slice(-1)[0] || null,
         convFinalizada: g.every(r => r.convFinalizada), opFinalizada: g.every(r => r.opFinalizada),
@@ -214,7 +214,8 @@
 
       return '<div data-slug="' + esc(c.slug) + '" style="background:#f7f6fd;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
-        '<div style="font-size:17px;font-weight:700;">' + esc(c.nombre) + '</div>' +
+        '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;"><div style="font-size:17px;font-weight:700;">' + esc(c.nombre) + '</div>' +
+        '<label style="font-size:11.5px;color:var(--ink-soft);display:inline-flex;gap:4px;align-items:center;">Meta de inscritos<input type="number" data-meta="1" value="' + (c.metaInsc || "") + '" placeholder="p. ej. 500" style="width:80px;font-size:12px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;"></label></div>' +
         (c.gens ? '<div style="font-size:12px;color:var(--ink-soft);">' + c.gens.length + ' generaciones unificadas</div>' : '<div style="display:flex;gap:12px;flex-wrap:wrap;">' + fechaInput("cierreConvocatoria", c.cierre, "Cierra convocatoria") + fechaInput("finCurso", c.finCurso, "Fin del curso") + '</div>') + '</div>' +
         (c.gens ? '' : '<div data-extra="' + esc(c.slug) + '" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;"></div>') +
         '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' + tiles + '</div>' +
@@ -246,6 +247,12 @@
     api.render = function(box, cursos, ctx){
       box.innerHTML = cursos.map(c => tarjeta(c, ctx)).join("");
       if(ctx.extras) box.querySelectorAll("[data-extra]").forEach(n => ctx.extras(n.getAttribute("data-extra"), n));
+      box.querySelectorAll("input[data-meta]").forEach(inp => inp.addEventListener("change", () => {
+        const slug = inp.closest("[data-slug]").getAttribute("data-slug");
+        const c = cursos.find(x => x.slug === slug);
+        if(!c || !c.familia || !ctx.guardarMeta) { alert("Este curso no tiene familia: define la meta desde el curso."); return; }
+        ctx.guardarMeta(c.familia, c.clienteId, c.anio, inp.value.trim() ? parseInt(inp.value.trim(), 10) : null);
+      }));
       box.querySelectorAll("input[type=date]").forEach(inp => inp.addEventListener("change", () => {
         const slug = inp.closest("[data-slug]").getAttribute("data-slug");
         const campos = {}; campos[inp.getAttribute("data-k")] = inp.value || null;
